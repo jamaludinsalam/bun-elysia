@@ -1,7 +1,46 @@
-import { Elysia } from "elysia";
+// src/index.ts
+import "reflect-metadata"
 
-const app = new Elysia().get("/", () => "Hello Elysia").listen(3000);
+import { Context, Elysia } from "elysia";
+import { logDashboard, logTree, logBadge } from "./config/server-logger";
+import { environment } from "./config/environtment.constant";
+import dataSource from "./infrastructure/database/typeorm/postgres";
+import { DataSource } from "typeorm";
+import { responsePlugin } from "./infrastructure/plugins/response";
+import { healthRouter } from "./infrastructure/plugins/health-router";
 
-console.log(
-  `🦊 Elysia is running at ${app.server?.hostname}:${app.server?.port}`
-);
+import { destination, pino } from "pino";
+import { logixlysiaIns } from "./infrastructure/logger/logger";
+import { organizationModule } from "./modules/organization/organization.module";
+import { identityModule } from "./modules/identity/identity.module";
+import { authorizationModule } from "./modules/authorization/authorization.module";
+import { authPlugin } from "./infrastructure/plugins/auth.plugin";
+
+
+const t0 = performance.now();
+const APP_PORT = environment.appPort;
+const APP_MODE  = environment.env
+
+const app = new Elysia()
+            // Initilize Database
+            .decorate('database',dataSource)
+            // Load response plugin duluan agar decorator & onError aktif secara global
+            .use(responsePlugin())
+            // Initilize Logger
+            .use(logixlysiaIns)
+            
+            // 🔐 Auth plugin GLOBAL — harus sebelum semua protected routes
+            .use(authPlugin)
+
+            // ============= Load Module / Routes ==============
+            .use(healthRouter)
+            .use(authorizationModule)
+            .use(organizationModule)
+            .use(identityModule)
+            // .use(userModule)
+            // ==================================================
+            .listen(APP_PORT);
+
+const elapsed = performance.now() - t0;  
+// @ts-ignore      
+logTree(app, APP_PORT, APP_MODE, elapsed)

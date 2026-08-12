@@ -1,0 +1,71 @@
+// src/infrastructure/database/typeorm/postgres/index.ts
+
+import path from 'node:path'
+
+import { DataSource } from 'typeorm'
+
+import { environment } from '../../../../config/environtment.constant'
+import { CompanyEntity } from '../../../../modules/organization/company/entities/company.entity'
+import { UnitEntity } from '../../../../modules/organization/unit/entities/unit.entity'
+import { UserEntity } from '../../../../modules/identity/user/entities/user.entity'
+import { HoldingEntity } from '../../../../modules/organization/holding/entities/holding.entity'
+import { JobPositionEntity } from '../../../../modules/organization/job-position/entities/job-position.entity'
+import { EmployeeEntity } from '../../../../modules/identity/employee/entities/employee.entity'
+import { EmployeePositionHistoryEntity } from '../../../../modules/identity/employee/entities/employee-position-history.entity'
+import { RoleEntity } from '../../../../modules/authorization/role/entities/role.entity'
+import { RolePermissionEntity } from '../../../../modules/authorization/role/entities/role-permission.entity'
+import { CompanyUserRoleEntity } from '../../../../modules/authorization/role/entities/company-user-role.entity'
+import { PermissionEntity } from '../../../../modules/authorization/role/entities/permission.entity'
+import { RefreshTokenEntity } from '../../../../modules/identity/auth/entities/refresh-token.entity'
+
+const dataSource = new DataSource({
+  type: 'postgres',
+  // url: process.env.POSTGRES_URL,
+  host: environment.database.postgres.host,
+  port: Number(environment.database.postgres.port),
+  username: environment.database.postgres.username,
+  password: environment.database.postgres.password,
+  database: environment.database.postgres.name,
+  
+  entities: [
+    UserEntity,
+    RefreshTokenEntity,
+    EmployeeEntity,
+    EmployeePositionHistoryEntity,
+
+    RoleEntity,
+    RolePermissionEntity,
+    CompanyUserRoleEntity,
+    PermissionEntity,
+
+    CompanyEntity,
+    UnitEntity,
+    HoldingEntity,
+    JobPositionEntity,
+
+    // path.join(__dirname, '../../../../modules/**/entities/*.entity.{ts,js}')
+  ],
+  migrations: [
+    path.join(__dirname, '..', '..', 'migrations/*{.ts,.js}'),
+  ],
+  synchronize: environment.env === 'development',
+  logging: false,
+  // logging: environment.env === 'development',
+    // Performance
+  poolSize: 10,
+  extra: {
+    max: 10,
+    connectionTimeoutMillis: 5000,
+  }
+})
+
+
+try {
+  await dataSource.initialize()
+  console.log('✅ Postgres connected')
+} catch (error) {
+  console.error('Error during Data Source initialization', error)
+  process.exit(1) // <- tambahkan ini, biar nggak listen kalau DB gagal konek
+}
+
+export default dataSource;

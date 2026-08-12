@@ -1,0 +1,131 @@
+// src/modules/authorization/role/service/role.service.ts
+import { Repository, DataSource, IsNull } from 'typeorm'
+import { RoleEntity } from '../entities/role.entity'
+import { PermissionEntity } from '../entities/permission.entity'
+import { RolePermissionEntity } from '../entities/role-permission.entity'
+import { CompanyUserRoleEntity } from '../entities/company-user-role.entity'
+
+export interface CreateRoleDto {
+  company_id?: string | null | any
+  name: string
+  display_name: string
+  level?: number
+}
+
+export interface AssignRoleDto {
+  company_id?: string | null | any
+  user_id: string
+  role_id: string
+  is_primary?: boolean
+}
+
+export class RoleService {
+  public roleRepo: Repository<RoleEntity>
+  public permRepo: Repository<PermissionEntity>
+  private rolePermRepo: Repository<RolePermissionEntity>
+  private curRepo: Repository<CompanyUserRoleEntity>
+
+  constructor(dataSource: DataSource) {
+    this.roleRepo = dataSource.getRepository(RoleEntity)
+    this.permRepo = dataSource.getRepository(PermissionEntity)
+    this.rolePermRepo = dataSource.getRepository(RolePermissionEntity)
+    this.curRepo = dataSource.getRepository(CompanyUserRoleEntity)
+  }
+
+  // ─── Role CRUD ───
+  async findAll(companyId?: string): Promise<RoleEntity[]> {
+    const where = companyId ? { company_id: companyId } : {}
+    return this.roleRepo.find({
+      where,
+      relations: {
+        company: true
+      },
+      order: { level: 'ASC' }
+    })
+  }
+
+  async findById(id: string): Promise<RoleEntity | null> {
+    return this.roleRepo.findOne({
+      where: { id },
+      relations: { 
+        role_permissions: {
+            permission: true
+        }
+      } 
+    })
+  }
+
+  async create(dto: CreateRoleDto): Promise<RoleEntity> {
+    const role = this.roleRepo.create(dto)
+    return this.roleRepo.save(role)
+  }
+
+  // ─── Permission ───
+  async createPermission(data: Partial<PermissionEntity>): Promise<PermissionEntity> {
+    const perm = this.permRepo.create(data)
+    return this.permRepo.save(perm)
+  }
+
+  async assignPermission(roleId: string, permissionId: string, conditions?: Record<string, any>): Promise<RolePermissionEntity> {
+    const rp = this.rolePermRepo.create({ role_id: roleId, permission_id: permissionId, conditions })
+    return this.rolePermRepo.save(rp)
+  }
+
+  // ─── User Role Assignment ───
+  async assignRoleToUser(dto: AssignRoleDto): Promise<CompanyUserRoleEntity> {
+    // Handle null company_id untuk global role
+    const whereCondition: any = {
+      user_id: dto.user_id
+    }
+
+    if (dto.company_id) {
+      whereCondition.company_id = dto.company_id
+    } else {
+      // Untuk global role (company_id = null), cari yang company_id IS NULL
+      whereCondition.company_id = IsNull() as any
+    }
+
+    const existing = await this.curRepo.findOne({ where: whereCondition })
+
+    if (existing) {
+      existing.role_id = dto.role_id
+      existing.is_primary = dto.is_primary ?? existing.is_primary
+      return this.curRepo.save(existing)
+    }
+
+    const cur = this.curRepo.create({
+      ...dto,
+      assigned_at: new Date()
+    })
+    return this.curRepo.save(cur)
+  }
+
+  async getUserRoles(userId: string): Promise<CompanyUserRoleEntity[]> {
+    return this.curRepo.find({
+      where: { user_id: userId },
+      relations: {
+        company: true,
+        role: {
+            role_permissions: {
+                permission: true
+            }
+        }
+      }
+
+    })
+  }
+
+  async getUserRoleInCompany(userId: string, companyId: string): Promise<CompanyUserRoleEntity | null> {
+    return this.curRepo.findOne({
+      where: { user_id: userId, company_id: companyId },
+      relations: {
+        role: {
+            role_permissions: {
+                permission: true
+            }
+        }
+      }
+      
+    })
+  }
+}
