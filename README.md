@@ -1,245 +1,1012 @@
-# Elysia App — Backend Architecture
+# Bun Elysia Modular Monolith Backend
 
-Backend service berbasis **Bun + ElysiaJS + TypeORM + PostgreSQL**, dibangun dengan pola **modular monolith** yang mengadopsi arsitektur ala NestJS (module → controller → service → entity) namun diimplementasikan secara native di ekosistem Bun/Elysia.
+Backend starter menggunakan **Bun**, **ElysiaJS**, **TypeScript**, **TypeORM**, dan **PostgreSQL** dengan pendekatan **Modular Monolith Architecture**.
 
----
+Project ini dirancang untuk menjadi fondasi backend yang:
 
-## 1. Tech Stack
-
-| Layer | Teknologi |
-|---|---|
-| Runtime | [Bun](https://bun.sh) |
-| Framework | [ElysiaJS](https://elysiajs.com) |
-| ORM | TypeORM |
-| Database | PostgreSQL (`pg`) |
-| Auth | JWT (via `jose`), Access + Refresh Token |
-| Logging | `logixlysia`, `pino`, `logestic` |
-| Compile Target | Standalone binary (`bun build --compile`) |
-
-### Dependencies utama
-- `elysia` — HTTP framework
-- `typeorm` + `pg` — ORM & PostgreSQL driver
-- `jose` — JWT sign/verify
-- `reflect-metadata` — dibutuhkan TypeORM untuk decorator metadata
-- `logixlysia` / `logestic` / `pino` — logging & request tracing
+* Modular dan terstruktur
+* Mudah dikembangkan oleh beberapa developer
+* Memiliki separation of concerns yang jelas
+* Siap dikembangkan dari monolith menjadi microservices apabila diperlukan
+* Menggunakan PostgreSQL sebagai database utama
+* Menggunakan TypeORM sebagai ORM
+* Menggunakan JWT untuk authentication
+* Memiliki RBAC untuk authorization
+* Memiliki infrastructure layer yang terpisah dari business module
 
 ---
 
-## 2. Prinsip Arsitektur
+## Tech Stack
 
-Project ini mengadopsi pola **Modular Monolith** dengan mapping konsep NestJS ke Elysia:
-
-| Konsep NestJS | Implementasi di Elysia |
-|---|---|
-| `@Module()` | `xxx.module.ts` — meng-compose controller + service + entities via `new Elysia({ name })` |
-| `@Controller()` | `controller/xxx.controller.ts` — mendefinisikan route Elysia |
-| `@Injectable()` Service | `service/xxx.service.ts` — business logic murni |
-| `@Entity()` | `entities/xxx.entity.ts` — TypeORM entity |
-| Guard / Decorator | Elysia **macro** (`requireAuth`, `requireRole`, `requireScope`, `requirePermission`) |
-| Global Middleware | Elysia **plugin** (`.use()`), didaftarkan di `index.ts` |
-| DI Container | Native Elysia plugin/decorate system (tanpa DI container eksternal) |
-
-Setiap module bersifat **self-contained** — memiliki controller, service, dan entity sendiri, lalu digabungkan (composed) ke root app melalui `index.ts`.
+| Technology                                    | Purpose                              |
+| --------------------------------------------- | ------------------------------------ |
+| [Bun](https://bun.sh/)                        | JavaScript runtime & package manager |
+| [ElysiaJS](https://elysiajs.com/)             | Web framework                        |
+| [TypeScript](https://www.typescriptlang.org/) | Programming language                 |
+| [TypeORM](https://typeorm.io/)                | ORM                                  |
+| [PostgreSQL](https://www.postgresql.org/)     | Relational database                  |
+| JWT                                           | Authentication                       |
+| `@elysia/jwt`                                 | JWT integration                      |
+| `@elysia/bearer`                              | Bearer token handling                |
+| Logixlysia                                    | Application logging                  |
+| Logestic                                      | Logging utilities                    |
 
 ---
 
-## 3. Struktur Folder
+# Architecture
 
+Project ini menggunakan pendekatan:
+
+> **Modular Monolith**
+
+Semua module berjalan dalam satu application dan satu deployment unit, tetapi business domain dipisahkan menjadi module yang independen.
+
+```text
+                         ┌──────────────────────┐
+                         │       Client         │
+                         │ Web / Mobile / API   │
+                         └──────────┬───────────┘
+                                    │
+                                    ▼
+                         ┌──────────────────────┐
+                         │       Elysia         │
+                         │    HTTP / Router     │
+                         └──────────┬───────────┘
+                                    │
+             ┌──────────────────────┼──────────────────────┐
+             │                      │                      │
+             ▼                      ▼                      ▼
+     ┌──────────────┐       ┌──────────────┐       ┌──────────────┐
+     │   Identity   │       │ Authorization│       │ Organization │
+     │    Module    │       │    Module    │       │    Module    │
+     └──────┬───────┘       └──────┬───────┘       └──────┬───────┘
+            │                      │                      │
+            └──────────────────────┼──────────────────────┘
+                                   │
+                                   ▼
+                         ┌──────────────────────┐
+                         │    Infrastructure    │
+                         │                      │
+                         │ Database / Auth /    │
+                         │ Logger / Plugins     │
+                         └──────────┬───────────┘
+                                    │
+                                    ▼
+                         ┌──────────────────────┐
+                         │     PostgreSQL       │
+                         └──────────────────────┘
 ```
+
+### Kenapa Modular Monolith?
+
+Project ini sengaja tidak langsung menggunakan microservices.
+
+Modular monolith memberikan:
+
+* Deployment yang sederhana
+* Development lebih cepat
+* Tidak membutuhkan network communication antar service
+* Transaction database lebih sederhana
+* Debugging lebih mudah
+* Tetap memiliki batas domain yang jelas
+
+Apabila suatu module nantinya berkembang sangat besar, module tersebut dapat diekstrak menjadi service terpisah.
+
+Contohnya:
+
+```text
+Current:
+
+Backend
+├── Identity
+├── Authorization
+└── Organization
+
+
+Future:
+
+Identity Service
+Authorization Service
+Organization Service
+```
+
+---
+
+# Project Structure
+
+```text
 src/
+│
 ├── config/
-│   └── environtment.constant.ts     # Konfigurasi environment terpusat
+│   ├── environtment.constant.ts
+│   └── server-logger.ts
 │
 ├── infrastructure/
+│   │
 │   ├── database/
-│   │   └── typeorm/postgres/        # DataSource TypeORM + registrasi entities
-│   ├── plugins/
-│   │   ├── auth.plugin.ts           # Global auth derive + macro guards
-│   │   ├── auth.guard.ts            # Helper guard (role/scope) function-based
-│   │   ├── business-error.ts        # Custom error class + StatusCode map
-│   │   ├── response.ts              # Standardisasi response & error handler global
-│   │   └── health-router.ts         # Health check endpoint
-│   └── logger/
-│       └── logger.ts                # Konfigurasi logixlysia instance
+│   │   └── typeorm/
+│   │       └── postgres/
+│   │
+│   ├── encryption/
+│   │   └── field-encryption.service.ts
+│   │
+│   ├── logger/
+│   │   └── logger.ts
+│   │
+│   └── plugins/
+│       ├── auth.guard.ts
+│       ├── auth.plugin.ts
+│       ├── business-error.ts
+│       ├── get-client-info.ts
+│       ├── health-router.ts
+│       └── response.ts
 │
 ├── modules/
+│   │
 │   ├── identity/
 │   │   ├── auth/
-│   │   │   ├── controller/auth.controller.ts
-│   │   │   ├── entities/refresh-token.entity.ts
-│   │   │   ├── service/auth.service.ts
-│   │   │   ├── service/password.service.ts
-│   │   │   └── auth.module.ts
 │   │   ├── employee/
-│   │   │   ├── entities/ (employee, employee-position-history)
 │   │   ├── user/
-│   │   │   ├── controller/user.controller.ts
-│   │   │   ├── entities/user.entity.ts
-│   │   │   ├── service/user.service.ts
-│   │   │   └── user.module.ts
-│   │   └── identity.module.ts       # Aggregator: auth + employee + user
+│   │   └── identity.module.ts
 │   │
 │   ├── authorization/
-│   │   └── role/
-│   │       └── entities/ (role, role-permission, permission, company-user-role)
+│   │   ├── role/
+│   │   └── authorization.module.ts
 │   │
 │   └── organization/
 │       ├── company/
 │       ├── holding/
 │       ├── job-position/
 │       ├── unit/
-│       └── organization.module.ts   # Aggregator: company + holding + job-position + unit
+│       └── organization.module.ts
 │
-└── index.ts                          # Entry point — compose seluruh plugin & module
+└── index.ts
 ```
 
 ---
 
-## 4. Application Bootstrap (`index.ts`)
+# Module Structure
 
-Urutan composing plugin **penting** dan mengikuti alur berikut:
+Setiap business domain memiliki module sendiri.
 
+Contoh:
+
+```text
+modules/
+└── organization/
+    │
+    ├── organization.module.ts
+    │
+    ├── company/
+    │   ├── controller/
+    │   ├── service/
+    │   ├── entities/
+    │   └── company.module.ts
+    │
+    ├── unit/
+    │   ├── controller/
+    │   ├── service/
+    │   ├── entities/
+    │   └── unit.module.ts
+    │
+    └── job-position/
+        ├── controller/
+        ├── service/
+        ├── entities/
+        └── job-position.module.ts
 ```
-new Elysia()
-  → decorate('database', dataSource)     // 1. Inject TypeORM DataSource
-  → use(responsePlugin())                // 2. Response wrapper & global error handler
-  → use(logixlysiaIns)                   // 3. Request logger
-  → use(authPlugin)                      // 4. Auth derive (global, sebelum semua route)
-  → use(healthRouter)                    // 5. Health check
-  → use(authorizationModule)             // 6. Domain modules
-  → use(organizationModule)
-  → use(identityModule)
-  → listen(APP_PORT)
+
+Secara umum:
+
+```text
+Feature Module
+│
+├── Controller
+├── Service
+├── Entity
+└── Module
 ```
 
-**Catatan desain:**
-- `authPlugin` didaftarkan **global** sebelum semua module supaya `user` context (via `.derive()`) tersedia di semua route, meski route tersebut publik (guard-nya baru dicek lewat macro di masing-masing route).
-- Startup time diukur (`performance.now()`) dan ditampilkan lewat `logTree()` untuk observability saat development.
+### Controller
+
+Bertanggung jawab terhadap HTTP layer:
+
+* Route
+* Request
+* Validation
+* Response
+* HTTP-specific concerns
+
+Controller tidak seharusnya berisi business logic yang kompleks.
+
+### Service
+
+Bertanggung jawab terhadap business logic.
+
+Contoh:
+
+```text
+Controller
+    ↓
+Service
+    ↓
+Repository / Entity
+    ↓
+PostgreSQL
+```
+
+### Entity
+
+Merepresentasikan database entity menggunakan TypeORM.
+
+### Module
+
+Menggabungkan controller, service, dan dependency yang diperlukan oleh sebuah feature.
 
 ---
 
-## 5. Autentikasi & Otorisasi
+# Current Modules
 
-### 5.1 Alur Auth
-- Menggunakan **JWT Access Token + Refresh Token** (`jose` untuk sign/verify, bukan `jsonwebtoken`).
-- `authPlugin.derive()` berjalan di setiap request: membaca header `Authorization`, memverifikasi token, lalu meng-inject `user` ke context (`null` jika tidak login/invalid — tidak langsung reject di level plugin).
-- Payload token membawa: `sub (userId)`, `email`, `company_id`, `role`, `scope`.
+## Identity
 
-### 5.2 Guard via Macro
-Empat macro didefinisikan di `auth.plugin.ts` dan dipakai langsung di level route:
+Mengelola identitas pengguna.
 
-| Macro | Fungsi |
-|---|---|
-| `requireAuth(true)` | Wajib login (401 jika `user` null) |
-| `requireRole([...])` | Wajib memiliki salah satu role tertentu (403) |
-| `requireScope('own'\|'unit'\|'company'\|'holding')` | Wajib memiliki scope minimal, memakai hierarki level (`own < unit < company < holding`) |
-| `requirePermission(resource, action)` | Cek permission granular (saat ini superadmin bypass, sisanya masih placeholder — **TODO**: query ke `role_permissions`) |
-
-Ada juga versi **function-based guard** (`auth.guard.ts`: `guardAuth`, `guardRole`, `guardScope`) untuk dipakai manual di dalam service/controller di luar mekanisme macro, jika dibutuhkan pengecekan kondisional yang lebih fleksibel.
-
-> ⚠️ Ada duplikasi logic scope-level (`{ own: 1, unit: 2, company: 3, holding: 4 }`) antara `auth.plugin.ts` dan `auth.guard.ts`. Kandidat refactor: pindahkan ke satu shared constant.
-
----
-
-## 6. Error Handling & Response Standardization
-
-Semua response API mengikuti format seragam lewat `responsePlugin()`:
-
-**Success:**
-```json
-{ "success": true, "data": { ... }, "error": null }
+```text
+Identity
+├── User
+├── Employee
+└── Auth
+    └── Refresh Token
 ```
 
-**Error:**
-```json
-{ "success": false, "data": null, "error": { "message": "...", "details": null } }
+Contoh tanggung jawab:
+
+* User management
+* Employee management
+* Authentication
+* Access token
+* Refresh token
+
+---
+
+## Authorization
+
+Mengelola authorization dan RBAC.
+
+```text
+Authorization
+└── Role
+    ├── Permission
+    ├── Role Permission
+    └── Company User Role
 ```
 
-Ditangani terpusat via:
-- `BusinessError` — custom error class dengan `status` (mapping ke `StatusCode` enum: 400–500) untuk error domain/bisnis.
-- `.mapResponse()` — otomatis membungkus response sukses ke format standar (skip jika sudah berbentuk `Response` atau sudah sesuai skema).
-- `.onError()` — menangani `BusinessError` custom maupun error bawaan Elysia (`NOT_FOUND`, `VALIDATION`, `PARSE`, `INTERNAL_SERVER_ERROR`).
+Konsep dasarnya:
 
----
-
-## 7. Database Layer (TypeORM)
-
-- Satu `DataSource` terpusat di `infrastructure/database/typeorm/postgres/index.ts`.
-- Entity didaftarkan secara **eksplisit** (bukan glob path) — trade-off: lebih verbose saat menambah module baru, tapi lebih predictable untuk `bun build --compile` (menghindari isu dynamic import saat compile ke binary).
-- `synchronize: true` hanya aktif di `development` — production wajib pakai migration (`migrations/*.ts`).
-- Connection pooling: `poolSize: 10`, `connectionTimeoutMillis: 5000`.
-
-### Entities saat ini
-```
-Identity        : UserEntity, RefreshTokenEntity, EmployeeEntity, EmployeePositionHistoryEntity
-Authorization   : RoleEntity, RolePermissionEntity, CompanyUserRoleEntity, PermissionEntity
-Organization    : CompanyEntity, UnitEntity, HoldingEntity, JobPositionEntity
+```text
+User
+  │
+  ▼
+Role
+  │
+  ▼
+Permission
 ```
 
+Role dapat diberikan kepada user dalam konteks company.
+
 ---
 
-## 8. Module Map
+## Organization
 
-```
-identityModule
- ├── authModule        → /auth/*      (login, refresh, logout, dst.)
- ├── userModule         → /users/*
- └── employeeModule      (entity only, controller belum aktif)
+Mengelola struktur organisasi.
 
-organizationModule
- ├── companyModule
- ├── holdingModule
- ├── unitModule
- └── jobPositionModule
-
-authorizationModule
- └── role, permission, role-permission, company-user-role (entity layer, RBAC + multi-company scoping)
+```text
+Organization
+├── Holding
+├── Company
+├── Unit
+└── Job Position
 ```
 
-Pola scoping `company_id` di JWT payload + entity `CompanyUserRoleEntity` mengindikasikan sistem ini dirancang **multi-tenant per company** dalam satu holding — konsisten dengan kebutuhan sistem grup usaha (multi-subsidiary).
+Contoh struktur:
+
+```text
+Holding
+   │
+   └── Company
+          │
+          ├── Unit
+          │
+          └── Job Position
+```
 
 ---
 
-## 9. Environment Variables
+# Infrastructure
 
-| Variable | Deskripsi | Default |
-|---|---|---|
-| `NODE_ENV` | `development` \| `production` | - |
-| `APP_PORT` | Port server | `3002` |
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME` | Koneksi PostgreSQL | - |
-| `ACCESS_TOKEN_SECRET` | Secret JWT access token | `at_token` |
-| `REFRESH_TOKEN_SECRET` | Secret JWT refresh token | `rt_token` |
-| `ACCESS_TOKEN_EXP` | Masa berlaku access token | `15m` |
-| `REFRESH_TOKEN_EXP` | Masa berlaku refresh token | `12h` |
-| `FIELD_ENCRYPTION_KEY` | Key untuk field-level encryption | `fieldEncryptKey` |
+`infrastructure` berisi komponen teknis yang digunakan oleh berbagai module.
 
-> ⚠️ `auth.plugin.ts` membaca `process.env.JWT_ACCESS_SECRET` langsung (bukan lewat `environment.jwt.accessSecret` seperti di `auth.guard.ts`) — potensi **inconsistency bug** jika nama env variable berbeda antara dua tempat ini. Perlu disamakan ke satu sumber (`environment.constant.ts`).
+Infrastructure **bukan business domain**.
+
+Contohnya:
+
+```text
+infrastructure/
+├── database/
+├── encryption/
+├── logger/
+└── plugins/
+```
+
+### Database
+
+Konfigurasi TypeORM dan PostgreSQL.
+
+### Encryption
+
+Digunakan untuk kebutuhan encryption pada field tertentu.
+
+### Logger
+
+Centralized application logging.
+
+### Plugins
+
+Berisi Elysia plugins yang bersifat cross-cutting concern.
+
+Contoh:
+
+* Authentication
+* Authorization guard
+* Response formatter
+* Error handling
+* Health check
+* Client information
 
 ---
 
-## 10. Scripts
+# Application Bootstrap
 
-| Command | Fungsi |
-|---|---|
-| `bun run start:dev` | Development mode dengan hot-reload (`--watch`) |
-| `bun run build` | Build ke `dist/index.js` (minified, target Bun) |
-| `bun run build:bin` | Compile ke **standalone binary** (`server`), dengan `pg`, `typeorm`, `logixlysia`, `logestic` sebagai external dependency |
-| `bun run start:prod` | Jalankan hasil build (`dist/index.js`) |
+Entry point application berada di:
+
+```text
+src/index.ts
+```
+
+Application melakukan beberapa initialization:
+
+```text
+1. Load environment
+2. Initialize PostgreSQL
+3. Register response plugin
+4. Register logger
+5. Register authentication
+6. Register infrastructure routes
+7. Register business modules
+8. Start HTTP server
+```
+
+Contoh module registration:
+
+```typescript
+const app = new Elysia()
+  .decorate('database', dataSource)
+  .use(responsePlugin())
+  .use(logixlysiaIns)
+  .use(authPlugin)
+  .use(healthRouter)
+  .use(authorizationModule)
+  .use(organizationModule)
+  .use(identityModule)
+  .listen(APP_PORT)
+```
 
 ---
 
-## 11. Observability
+# Database
 
-- **Startup**: `logTree()` menampilkan struktur route & waktu boot saat server pertama kali jalan.
-- **Runtime**: `logixlysia` sebagai request logger (method, path, status, response time).
-- **Health check**: endpoint tersedia via `healthRouter` untuk keperluan load balancer / container orchestration probe.
+Database menggunakan:
+
+```text
+PostgreSQL
+     │
+     ▼
+ TypeORM
+     │
+     ▼
+Entities
+```
+
+Database connection berada di:
+
+```text
+src/infrastructure/database/typeorm/postgres/
+```
+
+Entity didaftarkan pada TypeORM DataSource.
+
+Contoh:
+
+```typescript
+entities: [
+  UserEntity,
+  RefreshTokenEntity,
+  EmployeeEntity,
+
+  RoleEntity,
+  RolePermissionEntity,
+  CompanyUserRoleEntity,
+  PermissionEntity,
+
+  CompanyEntity,
+  UnitEntity,
+  HoldingEntity,
+  JobPositionEntity,
+]
+```
 
 ---
 
-## 12. Catatan Teknis & Potensi Improvement
+# Environment Configuration
 
-- [ ] Samakan sumber JWT secret (`process.env` vs `environment.constant.ts`) agar tidak ada dua source of truth.
-- [ ] Implementasi `requirePermission` masih placeholder (hanya superadmin bypass) — perlu query nyata ke `role_permissions`.
-- [ ] Duplikasi scope-level map antara `auth.plugin.ts` dan `auth.guard.ts` — pertimbangkan satu shared util.
-- [ ] Entity registration di DataSource masih manual/eksplisit — pertimbangkan strategi otomatisasi (script codegen) seiring jumlah module bertambah, karena `path.join` glob tidak dipakai (kemungkinan karena kompatibilitas `bun build --compile`).
-- [ ] `employeeModule` belum punya controller aktif — masih entity-only.
+Buat file:
+
+```text
+.env
+```
+
+Contoh:
+
+```env
+DB_NAME=bun_elysia_starter
+DB_USER=postgres
+DB_PASS=postgres
+DB_PORT=5432
+DB_HOST=localhost
+
+JWT_ACCESS_SECRET=change-me
+JWT_REFRESH_SECRET=change-me
+
+FIELD_ENCRYPTION_KEY=change-me
+```
+
+> Jangan commit `.env` yang berisi credential asli ke repository.
+
+Untuk production, gunakan environment variable dari deployment platform atau secret manager.
+
+---
+
+# Installation
+
+## Prerequisites
+
+Pastikan sudah terinstall:
+
+* Bun
+* PostgreSQL
+* Git
+
+Install Bun:
+
+```bash
+curl -fsSL https://bun.sh/install | bash
+```
+
+Verify:
+
+```bash
+bun --version
+```
+
+Verify PostgreSQL:
+
+```bash
+psql --version
+```
+
+---
+
+# Clone Repository
+
+```bash
+git clone <repository-url>
+
+cd <project-directory>
+```
+
+Install dependencies:
+
+```bash
+bun install
+```
+
+---
+
+# Database Setup
+
+Buat database PostgreSQL:
+
+```sql
+CREATE DATABASE bun_elysia_starter;
+```
+
+Kemudian sesuaikan konfigurasi:
+
+```env
+DB_NAME=bun_elysia_starter
+DB_USER=postgres
+DB_PASS=postgres
+DB_PORT=5432
+DB_HOST=localhost
+```
+
+Pada development environment, TypeORM saat ini menggunakan:
+
+```typescript
+synchronize: environment.env === 'development'
+```
+
+Artinya schema database dapat disinkronkan otomatis ketika development.
+
+**Jangan menggunakan `synchronize: true` untuk production.**
+
+Untuk production gunakan migration.
+
+---
+
+# Running Development
+
+Jalankan:
+
+```bash
+bun run start:dev
+```
+
+Application akan berjalan menggunakan Bun watch mode.
+
+```text
+NODE_ENV=development
+```
+
+---
+
+# Build
+
+Build application:
+
+```bash
+bun run build
+```
+
+Output:
+
+```text
+dist/
+└── index.js
+```
+
+---
+
+# Production
+
+Jalankan production build:
+
+```bash
+bun run start:prod
+```
+
+atau:
+
+```bash
+NODE_ENV=production bun ./dist/index.js
+```
+
+---
+
+# Binary Build
+
+Project juga menyediakan script untuk membuat executable binary:
+
+```bash
+bun run build:bin
+```
+
+Output:
+
+```text
+server
+```
+
+Binary tersebut dapat dijalankan secara langsung:
+
+```bash
+./server
+```
+
+---
+
+# API Health Check
+
+Health check tersedia melalui infrastructure plugin.
+
+Gunakan endpoint health check untuk memastikan application dan infrastructure berjalan dengan baik.
+
+Contoh:
+
+```http
+GET /health
+```
+
+---
+
+# Authentication Flow
+
+Authentication menggunakan JWT.
+
+Secara umum flow:
+
+```text
+Client
+  │
+  │ Login
+  ▼
+POST /identity/auth/login
+  │
+  ▼
+Validate User
+  │
+  ▼
+Generate Access Token
+  │
+  ▼
+Generate Refresh Token
+  │
+  ▼
+Client
+```
+
+Request berikutnya:
+
+```text
+Client
+  │
+  │ Authorization: Bearer <token>
+  ▼
+Auth Plugin
+  │
+  ▼
+JWT Validation
+  │
+  ▼
+Auth Guard
+  │
+  ▼
+Protected Module
+```
+
+---
+
+# Authorization / RBAC
+
+Authorization menggunakan konsep Role-Based Access Control.
+
+Struktur:
+
+```text
+User
+ │
+ └── Company User Role
+          │
+          ▼
+         Role
+          │
+          ▼
+     Role Permission
+          │
+          ▼
+      Permission
+```
+
+Dengan struktur tersebut, permission dapat diberikan berdasarkan role dan konteks organization/company.
+
+Contoh:
+
+```text
+User: John
+
+Company: ABC
+
+Role:
+    HR Manager
+
+Permissions:
+    employee.read
+    employee.create
+    employee.update
+```
+
+---
+
+# Adding a New Module
+
+Untuk menambahkan business domain baru, buat folder di:
+
+```text
+src/modules/
+```
+
+Contoh module baru:
+
+```text
+modules/
+└── product/
+    ├── product.module.ts
+    │
+    ├── product/
+    │   ├── controller/
+    │   ├── service/
+    │   └── entities/
+```
+
+Atau jika hanya memiliki satu feature:
+
+```text
+modules/
+└── product/
+    ├── controller/
+    ├── service/
+    ├── entities/
+    └── product.module.ts
+```
+
+Kemudian register module pada:
+
+```text
+src/index.ts
+```
+
+Contoh:
+
+```typescript
+.use(productModule)
+```
+
+---
+
+# Module Dependency Rule
+
+Untuk menjaga modularity, gunakan aturan berikut:
+
+```text
+Infrastructure
+      ▲
+      │
+      │
+   Modules
+      │
+      ▼
+   Features
+```
+
+Business module tidak boleh bergantung langsung kepada module lain tanpa alasan yang jelas.
+
+Contoh yang sebaiknya dihindari:
+
+```text
+Product Service
+      │
+      └──────► User Service
+```
+
+Lebih baik gunakan abstraction atau application-level contract apabila dependency antar-domain diperlukan.
+
+Tujuannya adalah menjaga agar setiap module memiliki boundary yang jelas.
+
+---
+
+# Recommended Dependency Direction
+
+```text
+Controller
+    │
+    ▼
+Service
+    │
+    ▼
+Repository / Data Access
+    │
+    ▼
+Entity
+    │
+    ▼
+PostgreSQL
+```
+
+Controller tidak seharusnya langsung mengakses database.
+
+Hindari:
+
+```text
+Controller
+    │
+    └──► Repository
+```
+
+Gunakan:
+
+```text
+Controller
+    │
+    ▼
+Service
+    │
+    ▼
+Repository
+```
+
+---
+
+# Modular Monolith → Microservices
+
+Salah satu tujuan architecture ini adalah memungkinkan module diekstrak menjadi service terpisah apabila diperlukan.
+
+Saat ini:
+
+```text
+                 Backend
+                    │
+       ┌────────────┼────────────┐
+       ▼            ▼            ▼
+    Identity   Authorization  Organization
+```
+
+Jika suatu saat diperlukan:
+
+```text
+                 API Gateway
+                      │
+        ┌─────────────┼─────────────┐
+        ▼             ▼             ▼
+ Identity Service  Auth Service  Organization
+```
+
+Hal ini dapat dilakukan secara bertahap tanpa harus membangun seluruh system sebagai microservices sejak awal.
+
+---
+
+# Development Principles
+
+## 1. Business Logic Belongs to Services
+
+Controller harus tetap tipis.
+
+```typescript
+controller
+    ↓
+service
+    ↓
+business logic
+```
+
+---
+
+## 2. Infrastructure Is Not Business Domain
+
+Infrastructure berisi technical concerns:
+
+```text
+Database
+Logger
+Encryption
+Authentication
+HTTP Plugins
+```
+
+Sedangkan business logic berada di:
+
+```text
+modules/
+```
+
+---
+
+## 3. Keep Modules Independent
+
+Module sebaiknya memiliki boundary yang jelas.
+
+```text
+Identity
+Authorization
+Organization
+```
+
+Jangan membuat satu module menjadi tempat seluruh business logic.
+
+---
+
+## 4. Avoid God Services
+
+Hindari service yang menangani terlalu banyak domain.
+
+Buruk:
+
+```text
+SystemService
+├── User
+├── Employee
+├── Company
+├── Role
+├── Product
+└── Transaction
+```
+
+Lebih baik:
+
+```text
+UserService
+EmployeeService
+CompanyService
+RoleService
+ProductService
+TransactionService
+```
+
+---
+
+# Production Considerations
+
+Sebelum production deployment, pastikan:
+
+* `NODE_ENV=production`
+* Database menggunakan credential yang aman
+* JWT secrets menggunakan secret yang kuat
+* `synchronize` dinonaktifkan
+* Database migration digunakan
+* `.env` tidak di-commit
+* Logging production dikonfigurasi
+* Connection pool disesuaikan dengan workload
+* Health check tersedia
+* Error response tidak membocorkan internal information
+
+---
+
+# Available Scripts
+
+| Command              | Description                          |
+| -------------------- | ------------------------------------ |
+| `bun install`        | Install dependencies                 |
+| `bun run start:dev`  | Development server dengan watch mode |
+| `bun run build`      | Build application                    |
+| `bun run start:prod` | Run production build                 |
+| `bun run build:bin`  | Build standalone executable          |
+
+---
+
+# Project Philosophy
+
+Project ini mengikuti prinsip:
+
+> **Start simple, keep boundaries strong, scale when necessary.**
+
+Tidak semua system membutuhkan microservices.
+
+Dengan Modular Monolith, kita mendapatkan:
+
+```text
+Simple Deployment
+        +
+Clear Module Boundaries
+        +
+Fast Development
+        +
+Future Scalability
+```
+
+Sehingga architecture dapat berkembang secara bertahap sesuai kebutuhan bisnis dan technical complexity.
+
+---
+
+# License
+
+This project is intended as a backend starter / boilerplate for application development.

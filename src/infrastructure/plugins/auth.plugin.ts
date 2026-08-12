@@ -4,8 +4,9 @@ import { jwtVerify } from 'jose'
 import dataSource from '../database/typeorm/postgres'
 import { CompanyUserRoleEntity } from '../../modules/authorization/role/entities/company-user-role.entity'
 import { BusinessError, StatusCode } from './business-error'
+import { environment } from '../../config/environtment.constant'
 
-const accessSecret = new TextEncoder().encode(process.env.JWT_ACCESS_SECRET!)
+const accessSecret = new TextEncoder().encode(environment.jwt.accessSecret!)
 
 export interface AuthContext {
   user: {
