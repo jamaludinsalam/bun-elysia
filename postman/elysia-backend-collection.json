@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "9f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
-    "name": "Elysia Backend - ERP Bengkel (SIGMA)",
-    "description": "Collection untuk backend Elysia Modular Monolith (project SIGMA).\n\nBase URL: http://localhost:3002\n\nFLOW URUTAN (WAJIB untuk endpoint bengkel):\n1. POST /identity/auth/register  -> buat user (userId tersimpan otomatis)\n2. POST /organization/companies -> buat company bengkel (companyId tersimpan)\n3. POST /authorization/roles    -> buat role company-scoped (roleId tersimpan)\n4. POST /authorization/roles/assign -> assign role ke user di company\n5. POST /identity/auth/login    -> login ULANG agar JWT berisi company_id\n6. Gunakan folder Bengkel (Customer & Vehicle)\n\nSemua token & ID otomatis disimpan ke variabel collection.",
+    "name": "Elysia Backend - ERP Bengkel (SIGMA) - Full API",
+    "description": "COLLECTION LENGKAP — Backend ERP Bengkel (SIGMA)\nStack: Bun + ElysiaJS + TypeORM + PostgreSQL (modular monolith)\n\n============================================================\n1) BASE URL\n   Variabel {{URL}} = http://localhost:3002/\n   Ganti nilai {{URL}} jika server di host/port lain.\n\n2) AUTENTIKASI & GUARD\n   - Login/Refresh otomatis menyimpan accessToken & refreshToken ke ENVIRONMENT (via test script),\n     Logout mengosongkannya kembali.\n   - Semua endpoint protected memakai header: Authorization: Bearer {{accessToken}}\n   - Aturan role & scope (dari level role di DB):\n       superadmin (lvl 10)          -> scope holding\n       pimpinan_anak_perusahaan(5)  -> scope company\n       service_advisor_supervisor / mekanik_supervisor (4) -> scope unit\n       service_advisor / mekanik (3)-> scope own\n   - Tingkat akses tiap endpoint dicantumkan di description request:\n       PUBLIC = tanpa token | HOLDING = superadmin | COMPANY = superadmin + pimpinan\n       BENGKEL = semua role bengkel (harus punya company_id)\n       SA = SA & supervisor | WORKSHOP = semua role bengkel\n\n3) FORMAT RESPONSE\n   { success: bool, data: ..., error: { message, details } | null }\n   CATATAN: response plugin membungkus hasil handler sekali lagi, jadi payload terletak di data.data.\n   Semua test script sudah menangani bentuk nested & flat sekaligus.\n\n4) AKUN DEMO\n   superadmin : superduper@gmail.com / Pr09r@m3r_m1512!\n   SA         : sa@gmail.com / password123\n   mekanik    : mekanik@gmail.com / password123\n\n5) FILE UPLOAD (MODUL 13 & 14) — Presigned URL MinIO\n   Upload TIDAK lewat backend (client -> MinIO langsung).\n   Urutan: presign -> PUT ke MinIO -> confirm -> GET url.\n   Konteks (uploadable_type): user_profile, employee_photo, invoice_supplier, payment_proof.\n   Object key: {folder}/{company_id}/{uploadable_type}/{uploadable_id}/{uuid}-{nama}.\n   Konteks baru cukup ditambah di FILE_CONTEXTS (src/modules/file-upload/constants/file-context.ts).\n   MinIO local: localhost:9000, bucket sigma-files, user minioadmin / minioadminpassword.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -27,11 +27,27 @@
       "value": ""
     },
     {
-      "key": "roleId",
+      "key": "holdingId",
       "value": ""
     },
     {
       "key": "companyId",
+      "value": ""
+    },
+    {
+      "key": "unitId",
+      "value": ""
+    },
+    {
+      "key": "jobPositionId",
+      "value": ""
+    },
+    {
+      "key": "roleId",
+      "value": ""
+    },
+    {
+      "key": "permissionId",
       "value": ""
     },
     {
@@ -49,41 +65,92 @@
     {
       "key": "serviceOrderItemId",
       "value": ""
+    },
+    {
+      "key": "fileUploadId",
+      "value": ""
+    },
+    {
+      "key": "invoiceSupplierId",
+      "value": ""
+    },
+    {
+      "key": "toCompanyId",
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "1. Auth - Register User",
+      "name": "00. Health Check",
+      "description": "Cek kesehatan server & koneksi database. PUBLIC (tanpa token).",
+      "item": [
+        {
+          "name": "/ Health Check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}health",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Tujuan: cek apakah server hidup & koneksi Postgres berfungsi.\nAkses: PUBLIC.\nResponse: status UP/DOWN + uptime + status database."
+          },
+          "response": []
+        },
+        {
+          "name": "/ IP Echo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}health/string",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "health",
+                "string"
+              ]
+            },
+            "description": "Tujuan: echo alamat IP client (dari plugin elysia-ip).\nAkses: PUBLIC."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "01. Auth",
+      "description": "Registrasi, login, refresh token & logout. PUBLIC (tanpa token).",
       "item": [
         {
           "name": "/ Register User",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const json = pm.response.json();",
-                  "if (json?.data?.user?.id) {",
-                  "  pm.collectionVariables.set('userId', json.data.user.id);",
-                  "  console.log('userId tersimpan:', json.data.user.id);",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"mekanik1@bengkel.com\",\n  \"password\": \"password123\",\n  \"phone\": \"081234567890\"\n}"
-            },
             "url": {
               "raw": "{{URL}}identity/auth/register",
               "host": [
@@ -94,41 +161,45 @@
                 "auth",
                 "register"
               ]
+            },
+            "description": "Tujuan: membuat akun user baru (status awal unassigned, belum ada role).\nAkses: PUBLIC.\nBody: email (format email), password (min 8), phone (opsional, min 10).\nSetelah ini: assign role & buat employee, lalu LOGIN ULANG.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user_baru@bengkel.com\",\n  \"password\": \"password123\",\n  \"phone\": \"081234567890\"\n}"
             }
           },
-          "response": []
-        },
-        {
-          "name": "/ Login",
+          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "const json = pm.response.json();",
-                  "if (json?.data?.accessToken) {",
-                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
-                  "  pm.collectionVariables.set('refreshToken', json.data.refreshToken);",
-                  "  pm.collectionVariables.set('userId', json.data.user.id);",
-                  "  console.log('Login sukses:', json.data.user);",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('userId', payload?.id);",
+                  "  console.log('userId tersimpan:', payload?.id);",
                   "}"
                 ],
                 "type": "text/javascript"
               }
             }
-          ],
+          ]
+        },
+        {
+          "name": "/ Login",
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"mekanik1@bengkel.com\",\n  \"password\": \"password123\"\n}"
-            },
             "url": {
               "raw": "{{URL}}identity/auth/login",
               "host": [
@@ -139,39 +210,50 @@
                 "auth",
                 "login"
               ]
+            },
+            "description": "Tujuan: login & dapatkan accessToken + refreshToken.\nAkses: PUBLIC.\nBody: email, password.\nToken otomatis tersimpan ke ENVIRONMENT (pm.environment.set).\nPAKAI AKUN DEMO:\n  - superadmin : superduper@gmail.com / Pr09r@m3r_m1512!\n  - SA         : sa@gmail.com / password123\n  - mekanik    : mekanik@gmail.com / password123",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sa@gmail.com\",\n  \"password\": \"password123\"\n}"
             }
           },
-          "response": []
-        },
-        {
-          "name": "/ Refresh Access Token",
+          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "const json = pm.response.json();",
-                  "if (json?.data?.accessToken) {",
-                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
-                  "  pm.collectionVariables.set('refreshToken', json.data.refreshToken);",
+                  "const res = pm.response.json();",
+                  "",
+                  "// Tambahkan satu tingkatan .data lagi",
+                  "if (res.success && res.data && res.data.data && res.data.data.accessToken) {",
+                  "    pm.environment.set(\"accessToken\", res.data.data.accessToken);",
+                  "    pm.environment.set(\"refreshToken\", res.data.data.refreshToken);",
+                  "    console.log(\"✅ accessToken saved to environment:\", res.data.data.accessToken);",
+                  "    console.log(\"✅ refreshToken saved to environment:\", res.data.data.refreshToken);",
+                  "} else {",
+                  "    console.log(\"❌ Failed to extract accessToken\");",
                   "}"
                 ],
                 "type": "text/javascript"
               }
             }
-          ],
+          ]
+        },
+        {
+          "name": "/ Refresh Access Token",
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
-            },
             "url": {
               "raw": "{{URL}}identity/auth/refresh",
               "host": [
@@ -182,9 +264,35 @@
                 "auth",
                 "refresh"
               ]
+            },
+            "description": "Tujuan: dapatkan accessToken baru saat yang lama kedaluwarsa (tanpa login ulang).\nAkses: PUBLIC (butuh refreshToken).\nToken baru otomatis tersimpan ke ENVIRONMENT.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             }
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "",
+                  "// Tambahkan satu tingkatan .data lagi",
+                  "if (res.success && res.data && res.data.data && res.data.data.accessToken) {",
+                  "    pm.environment.set(\"accessToken\", res.data.data.accessToken);",
+                  "    pm.environment.set(\"refreshToken\", res.data.data.refreshToken);",
+                  "    console.log(\"✅ accessToken saved to environment:\", res.data.data.accessToken);",
+                  "    console.log(\"✅ refreshToken saved to environment:\", res.data.data.refreshToken);",
+                  "} else {",
+                  "    console.log(\"❌ Failed to extract accessToken\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "/ Logout",
@@ -192,14 +300,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
-            },
             "url": {
               "raw": "{{URL}}identity/auth/logout",
               "host": [
@@ -210,48 +318,240 @@
                 "auth",
                 "logout"
               ]
+            },
+            "description": "Tujuan: menonaktifkan refresh token / mengakhiri sesi. Token di environment dikosongkan oleh test script.\nAkses: PUBLIC (butuh refreshToken).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             }
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "",
+                  "",
+                  "// Tambahkan satu tingkatan .data lagi",
+                  "if (res.success) {",
+                  "    pm.environment.set(\"accessToken\", \"\");",
+                  "    pm.environment.set(\"refreshToken\", \"\");",
+                  "    console.log(\"✅ accessToken removed to environment:\");",
+                  "    console.log(\"✅ refreshToken removed to environment:\");",
+                  "} else {",
+                  "    console.log(\"❌ Failed to logout accessToken\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "2. Employee",
+      "name": "02. User Management",
+      "description": "Kelola akun user sistem. Guard: HOLDING (superadmin).",
       "item": [
         {
-          "name": "/ Create Employee",
+          "name": "/ List Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/users",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "users"
+              ]
+            },
+            "description": "Tujuan: daftar semua user.\nAkses: HOLDING (superadmin)."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get User By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/users/{{userId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Tujuan: detail satu user.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/users",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "users"
+              ]
+            },
+            "description": "Tujuan: buat user langsung (tanpa lewat register).\nAkses: HOLDING.\nBody: email, phone (opsional), password_hash (min 6).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"karyawan@bengkel.com\",\n  \"phone\": \"081234567890\",\n  \"password_hash\": \"temporary123\"\n}"
+            }
+          },
+          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "const json = pm.response.json();",
-                  "if (json?.data?.id) {",
-                  "  pm.collectionVariables.set('employeeId', json.data.id);",
-                  "  console.log('employeeId tersimpan:', json.data.id);",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('userId', payload?.id);",
+                  "  console.log('userId tersimpan:', payload?.id);",
                   "}"
                 ],
                 "type": "text/javascript"
               }
             }
-          ],
+          ]
+        },
+        {
+          "name": "/ Update User",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/users/{{userId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Tujuan: ubah email/phone/status aktif user.\nAkses: HOLDING.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"081234567899\",\n  \"is_active\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Reactivate User",
+          "request": {
+            "method": "PUT",
+            "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"user_id\": \"{{userId}}\",\n  \"full_name\": \"Budi Mekanik\",\n  \"nik\": \"3273010101010001\",\n  \"npwp\": \"09.123.456.7-808.000\",\n  \"bpjs_kesehatan\": \"0001234567890\",\n  \"bpjs_ketenagakerjaan\": \"0101234567\",\n  \"bank_name\": \"BCA\",\n  \"bank_account_no\": \"1234567890\",\n  \"bank_account_holder\": \"Budi Mekanik\",\n  \"job_position_id\": \"\",\n  \"job_title\": \"Mekanik\",\n  \"hire_date\": \"2026-08-13\"\n}"
+            "url": {
+              "raw": "{{URL}}identity/users/reactivate/{{userId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "users",
+                "reactivate",
+                "{{userId}}"
+              ]
             },
+            "description": "Tujuan: mengaktifkan kembali user yang sudah di-soft-delete.\nAkses: HOLDING.\nCatatan: 403 jika user masih aktif."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Delete User",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/users/{{userId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Tujuan: soft-delete user.\nAkses: HOLDING."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03. Employee",
+      "description": "Kelola data karyawan (dari user yang sudah dibuat). Guard: HOLDING (superadmin).\nTermasuk fitur UPLOAD FOTO PROFILE (integrasi modul file-upload / MinIO presigned URL).\nAkses foto: HOLDING ATAU user pemilik foto.\nDirectory foto: profiles/{company_id}/employee_photo/{employee_id}/{uuid}-{nama}.\nSaat employee MUTASI ke company lain, gunakan /photo/move agar foto ikut pindah.",
+      "item": [
+        {
+          "name": "/ List Employees",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": {
               "raw": "{{URL}}identity/employees",
               "host": [
@@ -261,7 +561,8 @@
                 "identity",
                 "employees"
               ]
-            }
+            },
+            "description": "Tujuan: daftar semua karyawan (termasuk photo_url tiap employee).\nAkses: HOLDING."
           },
           "response": []
         },
@@ -285,28 +586,73 @@
                 "employees",
                 "{{employeeId}}"
               ]
-            }
+            },
+            "description": "Tujuan: detail karyawan (termasuk photo_url).\nAkses: HOLDING."
           },
           "response": []
         },
         {
-          "name": "/ Update Job Position (Promotion/Mutation)",
+          "name": "/ Create Employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees"
+              ]
+            },
+            "description": "Tujuan: buat data karyawan dari user yang sudah register.\nAkses: HOLDING.\nBody: user_id, full_name, nik (15-16 digit), npwp/bpjs/bank (opsional), job_position_id (opsional), hire_date (format date).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{userId}}\",\n  \"full_name\": \"Budi Mekanik\",\n  \"nik\": \"3273010101010001\",\n  \"npwp\": \"09.123.456.7-808.000\",\n  \"bpjs_kesehatan\": \"0001234567890\",\n  \"bpjs_ketenagakerjaan\": \"0101234567\",\n  \"bank_name\": \"BCA\",\n  \"bank_account_no\": \"1234567890\",\n  \"bank_account_holder\": \"Budi Mekanik\",\n  \"job_position_id\": \"{{jobPositionId}}\",\n  \"job_title\": \"Mekanik\",\n  \"hire_date\": \"2026-08-13\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('employeeId', payload?.id);",
+                  "  console.log('employeeId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Update Job Position",
           "request": {
             "method": "PUT",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"job_position_id\": \"<uuid-job-position>\",\n  \"reason\": \"promotion\",\n  \"notes\": \"Naik jabatan jadi Mekanik Senior\"\n}"
-            },
             "url": {
               "raw": "{{URL}}identity/employees/{{employeeId}}/job-position",
               "host": [
@@ -318,6 +664,11 @@
                 "{{employeeId}}",
                 "job-position"
               ]
+            },
+            "description": "Tujuan: promosi/mutasi jabatan karyawan (mencatat riwayat).\nAkses: HOLDING.\nBody: job_position_id, reason (promotion|demotion|mutation), notes (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"job_position_id\": \"{{jobPositionId}}\",\n  \"reason\": \"promotion\",\n  \"notes\": \"Naik jabatan jadi Mekanik Senior\"\n}"
             }
           },
           "response": []
@@ -343,6 +694,148 @@
                 "{{employeeId}}",
                 "position-history"
               ]
+            },
+            "description": "Tujuan: riwayat mutasi jabatan karyawan.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Upload Employee Photo - Presign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/presign",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "presign"
+              ]
+            },
+            "description": "Tujuan: request presigned PUT URL untuk upload foto profile employee langsung ke MinIO.\nAkses: HOLDING (admin) ATAU user pemilik foto.\nBody: filename, content_type (image/jpeg | image/png, max 2MB).\nCompany di object key di-resolve dari company EMPLOYEE (bukan uploader).\nResponse: fileUploadId, objectKey, presignedUrl, maxSizeBytes.\nLangkah berikut: PUT file ke presignedUrl (jangan lewat backend), lalu /confirm.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"foto-profil.png\",\n  \"content_type\": \"image/png\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.fileUploadId) {",
+                  "  pm.collectionVariables.set('fileUploadId', payload?.fileUploadId);",
+                  "  console.log('fileUploadId tersimpan:', payload?.fileUploadId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Upload Employee Photo - Confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/{{fileUploadId}}/confirm",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "{{fileUploadId}}",
+                "confirm"
+              ]
+            },
+            "description": "Tujuan: verifikasi file benar-benar ada di MinIO (HeadObject), cek size & mime, status jadi 'active'.\nAkses: HOLDING ATAU pemilik foto.\nPath: employeeId, fileUploadId (dari response presign).\nJika ukuran melebihi whitelist / mime tidak sesuai, file otomatis dihapus & upload ditolak."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get Employee Photo URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/url",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "url"
+              ]
+            },
+            "description": "Tujuan: dapatkan presigned GET URL foto profile saat ini (temporary, expire 30 menit) untuk display di frontend.\nAkses: HOLDING ATAU pemilik foto.\nResponse: { data: { url } } — url null kalau belum ada foto."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Move Employee Photo (Mutasi Company)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/move",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "move"
+              ]
+            },
+            "description": "Tujuan: pindahkan foto employee saat MUTASI ke company lain (copy object MinIO -> hapus object lama -> update object_key di DB).\nAkses: HOLDING (superadmin).\nBody: to_company_id (company tujuan mutasi).\nContoh: 392862cc-b728-4893-9f3c-8a0f95f1d997 (PT Bengkel Mobil Sejahtera) | ad3638e8-9fc7-435b-b373-f2601387625d (PT Tambang Emas Nusantara).\nJalankan SETELAH role user employee di-assign ke company baru.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to_company_id\": \"{{toCompanyId}}\"\n}"
             }
           },
           "response": []
@@ -350,37 +843,180 @@
       ]
     },
     {
-      "name": "3. RBAC & Company Setup (wajib sebelum Bengkel)",
+      "name": "04. Organization - Holding",
+      "description": "Kelola holding (perusahaan induk). Guard: HOLDING (superadmin).",
       "item": [
         {
-          "name": "/ Create Company (Bengkel)",
+          "name": "/ List Holdings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/holdings",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "holdings"
+              ]
+            },
+            "description": "Tujuan: daftar holding.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get Holding By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/holdings/{{holdingId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "holdings",
+                "{{holdingId}}"
+              ]
+            },
+            "description": "Tujuan: detail holding.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Holding",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/holdings",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "holdings"
+              ]
+            },
+            "description": "Tujuan: buat holding baru.\nAkses: HOLDING.\nBody: name (min 2), code (unik, max 20), address/phone (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"PT Bima Empire\",\n  \"code\": \"BIMA\",\n  \"address\": \"Jl. Holding No. 1\",\n  \"phone\": \"021-5550001\"\n}"
+            }
+          },
+          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "const json = pm.response.json();",
-                  "if (json?.data?.id) {",
-                  "  pm.collectionVariables.set('companyId', json.data.id);",
-                  "  console.log('companyId tersimpan:', json.data.id);",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('holdingId', payload?.id);",
+                  "  console.log('holdingId tersimpan:', payload?.id);",
                   "}"
                 ],
                 "type": "text/javascript"
               }
             }
-          ],
+          ]
+        },
+        {
+          "name": "/ Update Holding",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
+            "url": {
+              "raw": "{{URL}}organization/holdings/{{holdingId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "holdings",
+                "{{holdingId}}"
+              ]
+            },
+            "description": "Tujuan: ubah data holding.\nAkses: HOLDING.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"holding_id\": \"<uuid-holding>\",\n  \"name\": \"Bengkel Cabang Utama\",\n  \"code\": \"BGK-01\",\n  \"type\": \"bengkel\",\n  \"address\": \"Jl. Contoh No. 1\"\n}"
+              "raw": "{\n  \"name\": \"PT Bima Empire Group\",\n  \"is_active\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Delete Holding",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/holdings/{{holdingId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "holdings",
+                "{{holdingId}}"
+              ]
             },
+            "description": "Tujuan: soft-delete holding.\nAkses: HOLDING."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05. Organization - Company",
+      "description": "Kelola company (anak perusahaan / bengkel). Baca: COMPANY, Tulis: HOLDING.",
+      "item": [
+        {
+          "name": "/ List Companies",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": {
               "raw": "{{URL}}organization/companies",
               "host": [
@@ -390,43 +1026,523 @@
                 "organization",
                 "companies"
               ]
-            }
+            },
+            "description": "Tujuan: daftar company. Superadmin melihat semua; pimpinan melihat company miliknya saja.\nAkses: COMPANY (superadmin + pimpinan)."
           },
           "response": []
         },
         {
-          "name": "/ Create Role",
+          "name": "/ Get Company By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/companies/{{companyId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "companies",
+                "{{companyId}}"
+              ]
+            },
+            "description": "Tujuan: detail company.\nAkses: COMPANY."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Company",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/companies",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "companies"
+              ]
+            },
+            "description": "Tujuan: buat company bengkel di bawah holding.\nAkses: HOLDING.\nBody: holding_id, name, code (unik), type (default bengkel), address (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"holding_id\": \"{{holdingId}}\",\n  \"name\": \"PT Bengkel Mobil Sejahtera\",\n  \"code\": \"BMS-01\",\n  \"type\": \"bengkel\",\n  \"address\": \"Jl. Bengkel No. 12\"\n}"
+            }
+          },
+          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "const json = pm.response.json();",
-                  "if (json?.data?.id) {",
-                  "  pm.collectionVariables.set('roleId', json.data.id);",
-                  "  console.log('roleId tersimpan:', json.data.id);",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('companyId', payload?.id);",
+                  "  console.log('companyId tersimpan:', payload?.id);",
                   "}"
                 ],
                 "type": "text/javascript"
               }
             }
-          ],
+          ]
+        },
+        {
+          "name": "/ Update Company",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/companies/{{companyId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "companies",
+                "{{companyId}}"
+              ]
+            },
+            "description": "Tujuan: ubah data company.\nAkses: HOLDING.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"PT Bengkel Mobil Sejahtera\",\n  \"is_active\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Delete Company",
+          "request": {
+            "method": "DELETE",
+            "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
               }
             ],
+            "url": {
+              "raw": "{{URL}}organization/companies/{{companyId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "companies",
+                "{{companyId}}"
+              ]
+            },
+            "description": "Tujuan: soft-delete company.\nAkses: HOLDING."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06. Organization - Unit",
+      "description": "Kelola unit/cabang (bengkel cabang). Guard: COMPANY.",
+      "item": [
+        {
+          "name": "/ List Units",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/units",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "units"
+              ],
+              "query": [
+                {
+                  "key": "company_id",
+                  "value": "{{companyId}}"
+                }
+              ]
+            },
+            "description": "Tujuan: daftar unit (bisa difilter ?company_id=).\nAkses: COMPANY."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get Unit By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/units/{{unitId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "units",
+                "{{unitId}}"
+              ]
+            },
+            "description": "Tujuan: detail unit.\nAkses: COMPANY."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Unit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/units",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "units"
+              ]
+            },
+            "description": "Tujuan: buat unit/cabang di bawah company.\nAkses: COMPANY.\nBody: company_id, name, code (opsional), address (opsional).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"company_id\": \"{{companyId}}\",\n  \"name\": \"service_advisor\",\n  \"display_name\": \"Service Advisor\",\n  \"level\": 5\n}"
+              "raw": "{\n  \"company_id\": \"{{companyId}}\",\n  \"name\": \"Cabang Sudirman\",\n  \"code\": \"BGK-SDM\",\n  \"address\": \"Jl. Sudirman No. 5\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('unitId', payload?.id);",
+                  "  console.log('unitId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Update Unit",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/units/{{unitId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "units",
+                "{{unitId}}"
+              ]
             },
+            "description": "Tujuan: ubah data unit.\nAkses: COMPANY.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cabang Sudirman Utama\",\n  \"is_active\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Delete Unit",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/units/{{unitId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "units",
+                "{{unitId}}"
+              ]
+            },
+            "description": "Tujuan: soft-delete unit.\nAkses: COMPANY."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "07. Organization - Job Position",
+      "description": "Kelola jabatan/struktur organisasi. Guard: HOLDING (superadmin).",
+      "item": [
+        {
+          "name": "/ List Job Positions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/job-positions",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "job-positions"
+              ],
+              "query": [
+                {
+                  "key": "company_id",
+                  "value": "{{companyId}}"
+                }
+              ]
+            },
+            "description": "Tujuan: daftar jabatan (bisa difilter ?company_id=).\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get Job Position Hierarchy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/job-positions/hierarchy",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "job-positions",
+                "hierarchy"
+              ],
+              "query": [
+                {
+                  "key": "company_id",
+                  "value": "{{companyId}}"
+                }
+              ]
+            },
+            "description": "Tujuan: struktur jabatan bertingkat (parent/child).\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get Job Position By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/job-positions/{{jobPositionId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "job-positions",
+                "{{jobPositionId}}"
+              ]
+            },
+            "description": "Tujuan: detail jabatan.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Job Position",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/job-positions",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "job-positions"
+              ]
+            },
+            "description": "Tujuan: buat jabatan (mis. Service Advisor, Mekanik).\nAkses: HOLDING.\nBody: name, code (unik), company_id/department/level/description (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_id\": \"{{companyId}}\",\n  \"name\": \"Service Advisor\",\n  \"code\": \"SA\",\n  \"department\": \"Workshop\",\n  \"level\": 3,\n  \"description\": \"Frontline intake & estimasi\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('jobPositionId', payload?.id);",
+                  "  console.log('jobPositionId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Update Job Position",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/job-positions/{{jobPositionId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "job-positions",
+                "{{jobPositionId}}"
+              ]
+            },
+            "description": "Tujuan: ubah data jabatan.\nAkses: HOLDING.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"level\": 4,\n  \"description\": \"Frontline intake, estimasi, approval\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Delete Job Position",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}organization/job-positions/{{jobPositionId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "organization",
+                "job-positions",
+                "{{jobPositionId}}"
+              ]
+            },
+            "description": "Tujuan: soft-delete jabatan.\nAkses: HOLDING."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08. Authorization - Role",
+      "description": "Kelola role & penugasan role ke user. Guard: HOLDING (superadmin).",
+      "item": [
+        {
+          "name": "/ List Roles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": {
               "raw": "{{URL}}authorization/roles",
               "host": [
@@ -435,39 +1551,15 @@
               "path": [
                 "authorization",
                 "roles"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "/ Assign Role to User (company-scoped)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"company_id\": \"{{companyId}}\",\n  \"user_id\": \"{{userId}}\",\n  \"role_id\": \"{{roleId}}\",\n  \"is_primary\": true\n}"
-            },
-            "url": {
-              "raw": "{{URL}}authorization/roles/assign",
-              "host": [
-                "{{URL}}"
               ],
-              "path": [
-                "authorization",
-                "assign"
+              "query": [
+                {
+                  "key": "company_id",
+                  "value": "{{companyId}}"
+                }
               ]
-            }
+            },
+            "description": "Tujuan: daftar role (bisa difilter ?company_id=).\nAkses: HOLDING."
           },
           "response": []
         },
@@ -493,6 +1585,147 @@
                 "{{userId}}",
                 "roles"
               ]
+            },
+            "description": "Tujuan: lihat semua role yang dimiliki user.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get Role By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}authorization/roles/{{roleId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "authorization",
+                "roles",
+                "{{roleId}}"
+              ]
+            },
+            "description": "Tujuan: detail role.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}authorization/roles",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "authorization",
+                "roles"
+              ]
+            },
+            "description": "Tujuan: buat role company-scoped. Level menentukan scope saat login (>=10 holding, >=5 company, >=4 unit, else own).\nAkses: HOLDING.\nBody: company_id (opsional), name, display_name, level (1-10).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_id\": \"{{companyId}}\",\n  \"name\": \"service_advisor\",\n  \"display_name\": \"Service Advisor\",\n  \"level\": 3\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('roleId', payload?.id);",
+                  "  console.log('roleId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Assign Permission to Role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}authorization/roles/{{roleId}}/permissions",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "authorization",
+                "roles",
+                "{{roleId}}",
+                "permissions"
+              ]
+            },
+            "description": "Tujuan: kaitkan permission ke role (RBAC).\nAkses: HOLDING.\nBody: permission_id, conditions (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permission_id\": \"{{permissionId}}\",\n  \"conditions\": {}\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Assign Role to User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}authorization/roles/assign",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "authorization",
+                "roles",
+                "assign"
+              ]
+            },
+            "description": "Tujuan: assign role ke user di company (isi is_primary=true agar dipakai login).\nAkses: HOLDING.\nBody: company_id (boleh null untuk superadmin), user_id, role_id, is_primary.\nPENTING: setelah assign, LOGIN ULANG agar JWT berisi company_id & scope baru.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_id\": \"{{companyId}}\",\n  \"user_id\": \"{{userId}}\",\n  \"role_id\": \"{{roleId}}\",\n  \"is_primary\": true\n}"
             }
           },
           "response": []
@@ -500,41 +1733,101 @@
       ]
     },
     {
-      "name": "4. Bengkel - Customer",
+      "name": "09. Authorization - Permission",
+      "description": "Kelola daftar permission. Guard: HOLDING (superadmin).",
       "item": [
         {
-          "name": "/ Create Customer (Individual)",
+          "name": "/ List Permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}authorization/permissions",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "authorization",
+                "permissions"
+              ]
+            },
+            "description": "Tujuan: daftar semua permission yang tersedia.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Permission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}authorization/permissions",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "authorization",
+                "permissions"
+              ]
+            },
+            "description": "Tujuan: buat permission baru.\nAkses: HOLDING.\nBody: resource, action, scope (own|unit|company|holding), description (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resource\": \"service_order\",\n  \"action\": \"create\",\n  \"scope\": \"own\",\n  \"description\": \"Membuat service order\"\n}"
+            }
+          },
+          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "const json = pm.response.json();",
-                  "if (json?.data?.id) {",
-                  "  pm.collectionVariables.set('customerId', json.data.id);",
-                  "  console.log('customerId tersimpan:', json.data.id);",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('permissionId', payload?.id);",
+                  "  console.log('permissionId tersimpan:', payload?.id);",
                   "}"
                 ],
                 "type": "text/javascript"
               }
             }
-          ],
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Bengkel - Customer",
+      "description": "CRUD pelanggan bengkel. Guard: BENGKEL (semua role, wajib company_id).",
+      "item": [
+        {
+          "name": "/ Create Customer (Individual)",
           "request": {
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"customer_type\": \"individual\",\n  \"name\": \"Andi Wijaya\",\n  \"phone\": \"081234567891\",\n  \"email\": \"andi@example.com\",\n  \"address\": \"Jl. Sudirman No. 10\"\n}"
-            },
             "url": {
               "raw": "{{URL}}bengkel/customers",
               "host": [
@@ -544,9 +1837,30 @@
                 "bengkel",
                 "customers"
               ]
+            },
+            "description": "Tujuan: buat pelanggan perorangan.\nAkses: BENGKEL.\nBody: customer_type (individual|corporate), name (min 2), phone/email/address (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_type\": \"individual\",\n  \"name\": \"Budi Santoso\",\n  \"phone\": \"081234567891\",\n  \"email\": \"budi@gmail.com\",\n  \"address\": \"Jl. Merdeka No. 1\"\n}"
             }
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('customerId', payload?.id);",
+                  "  console.log('customerId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "/ Create Customer (Corporate)",
@@ -554,18 +1868,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"customer_type\": \"corporate\",\n  \"name\": \"PT Maju Jaya\",\n  \"npwp\": \"01.234.567.8-901.000\",\n  \"pic_name\": \"Bapak Joko\",\n  \"pic_phone\": \"081234567892\",\n  \"phone\": \"021-5551234\",\n  \"address\": \"Jl. Gatot Subroto No. 20\"\n}"
-            },
             "url": {
               "raw": "{{URL}}bengkel/customers",
               "host": [
@@ -575,9 +1885,30 @@
                 "bengkel",
                 "customers"
               ]
+            },
+            "description": "Tujuan: buat pelanggan korporasi (ada npwp + PIC).\nAkses: BENGKEL.\nBody: customer_type corporate, name, npwp/pic_name/pic_phone (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_type\": \"corporate\",\n  \"name\": \"PT Transport Nusantara\",\n  \"phone\": \"021-5550011\",\n  \"npwp\": \"01.234.567.8-901.000\",\n  \"pic_name\": \"Andi\",\n  \"pic_phone\": \"081298765432\"\n}"
             }
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('customerId', payload?.id);",
+                  "  console.log('customerId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "/ List Customers",
@@ -598,7 +1929,8 @@
                 "bengkel",
                 "customers"
               ]
-            }
+            },
+            "description": "Tujuan: daftar pelanggan company sendiri.\nAkses: BENGKEL."
           },
           "response": []
         },
@@ -622,7 +1954,8 @@
                 "customers",
                 "{{customerId}}"
               ]
-            }
+            },
+            "description": "Tujuan: detail pelanggan.\nAkses: BENGKEL."
           },
           "response": []
         },
@@ -632,18 +1965,14 @@
             "method": "PUT",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"081234567899\",\n  \"address\": \"Jl. Baru No. 5\"\n}"
-            },
             "url": {
               "raw": "{{URL}}bengkel/customers/{{customerId}}",
               "host": [
@@ -654,6 +1983,11 @@
                 "customers",
                 "{{customerId}}"
               ]
+            },
+            "description": "Tujuan: ubah data pelanggan.\nAkses: BENGKEL.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"081234567892\",\n  \"is_active\": true\n}"
             }
           },
           "response": []
@@ -678,48 +2012,31 @@
                 "customers",
                 "{{customerId}}"
               ]
-            }
+            },
+            "description": "Tujuan: hapus pelanggan.\nAkses: BENGKEL."
           },
           "response": []
         }
       ]
     },
     {
-      "name": "5. Bengkel - Vehicle",
+      "name": "11. Bengkel - Vehicle",
+      "description": "CRUD kendaraan pelanggan. Guard: BENGKEL (wajib company_id).",
       "item": [
         {
           "name": "/ Create Vehicle",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const json = pm.response.json();",
-                  "if (json?.data?.id) {",
-                  "  pm.collectionVariables.set('vehicleId', json.data.id);",
-                  "  console.log('vehicleId tersimpan:', json.data.id);",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
           "request": {
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"customer_id\": \"{{customerId}}\",\n  \"nomor_rangka\": \"MHFJV56J0K2345678\",\n  \"nomor_mesin\": \"2NR123456\",\n  \"plat_no\": \"DR 1234 AB\",\n  \"merk\": \"Toyota\",\n  \"model\": \"Avanza 1.5 G\",\n  \"tahun\": 2023,\n  \"warna\": \"Putih\",\n  \"kilometer\": 12500\n}"
-            },
             "url": {
               "raw": "{{URL}}bengkel/vehicles",
               "host": [
@@ -729,9 +2046,30 @@
                 "bengkel",
                 "vehicles"
               ]
+            },
+            "description": "Tujuan: buat data kendaraan (nomor_rangka VIN adalah identifier permanen).\nAkses: BENGKEL.\nBody: customer_id, nomor_rangka (min 5), plat_no/merk/model/tahun/warna/kilometer (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": \"{{customerId}}\",\n  \"nomor_rangka\": \"MHFM1BA3JLJ012345\",\n  \"nomor_mesin\": \"K24A1234567\",\n  \"plat_no\": \"B 1234 CD\",\n  \"merk\": \"Honda\",\n  \"model\": \"Brio\",\n  \"tahun\": 2022,\n  \"warna\": \"Putih\",\n  \"kilometer\": 15000\n}"
             }
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('vehicleId', payload?.id);",
+                  "  console.log('vehicleId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "/ List Vehicles",
@@ -752,12 +2090,13 @@
                 "bengkel",
                 "vehicles"
               ]
-            }
+            },
+            "description": "Tujuan: daftar kendaraan company sendiri.\nAkses: BENGKEL."
           },
           "response": []
         },
         {
-          "name": "/ List Vehicles by Customer",
+          "name": "/ List Vehicles of Customer",
           "request": {
             "method": "GET",
             "header": [
@@ -767,7 +2106,7 @@
               }
             ],
             "url": {
-              "raw": "{{URL}}bengkel/vehicles?customer_id={{customerId}}",
+              "raw": "{{URL}}bengkel/vehicles",
               "host": [
                 "{{URL}}"
               ],
@@ -781,7 +2120,8 @@
                   "value": "{{customerId}}"
                 }
               ]
-            }
+            },
+            "description": "Tujuan: daftar kendaraan milik satu pelanggan (?customer_id=).\nAkses: BENGKEL."
           },
           "response": []
         },
@@ -805,7 +2145,8 @@
                 "vehicles",
                 "{{vehicleId}}"
               ]
-            }
+            },
+            "description": "Tujuan: detail kendaraan.\nAkses: BENGKEL."
           },
           "response": []
         },
@@ -815,18 +2156,14 @@
             "method": "PUT",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"plat_no\": \"DR 9876 CD\",\n  \"kilometer\": 13200\n}"
-            },
             "url": {
               "raw": "{{URL}}bengkel/vehicles/{{vehicleId}}",
               "host": [
@@ -837,48 +2174,60 @@
                 "vehicles",
                 "{{vehicleId}}"
               ]
+            },
+            "description": "Tujuan: ubah data kendaraan (misal update kilometer).\nAkses: BENGKEL.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kilometer\": 16500,\n  \"is_active\": true\n}"
             }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Delete Vehicle",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/vehicles/{{vehicleId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "vehicles",
+                "{{vehicleId}}"
+              ]
+            },
+            "description": "Tujuan: hapus kendaraan.\nAkses: BENGKEL."
           },
           "response": []
         }
       ]
     },
     {
-      "name": "6. Bengkel - Service Order",
+      "name": "12. Bengkel - Service Order",
+      "description": "Work order bengkel end-to-end: intake -> checklist -> estimasi -> approval -> eksekusi -> pembayaran -> tutup.\nGuard: SA (intake/estimasi/approval/close) | WORKSHOP (checklist/item/start-work/complete) | semua role bengkel untuk baca.\nStatus order: DRAFT -> CHECKLIST -> ESTIMATED -> APPROVED -> IN_PROGRESS -> DONE -> CLOSED | CANCELLED\nFlow pengerjaan: customer-approve (APPROVED->IN_PROGRESS) -> start-work (clock-in) -> complete (DONE, hitung efficiency) -> close (CLOSED).",
       "item": [
         {
-          "name": "/ 1. Create Service Order (Intake)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const json = pm.response.json();",
-                  "if (json?.data?.id) {",
-                  "  pm.collectionVariables.set('serviceOrderId', json.data.id);",
-                  "  console.log('serviceOrderId tersimpan:', json.data.id);",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "/ Create Service Order (Intake)",
           "request": {
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"vehicle_id\": \"{{vehicleId}}\",\n  \"customer_id\": \"{{customerId}}\",\n  \"sa_employee_id\": \"<uuid-employee-SA (opsional)>\",\n  \"mechanic_id\": \"<uuid-employee-mekanik (opsional)>\",\n  \"complaint\": \"Mesin bunyi kasar, oli habis\",\n  \"notes\": \"Kendaraan antri\"\n}"
-            },
             "url": {
               "raw": "{{URL}}bengkel/service-orders",
               "host": [
@@ -888,198 +2237,30 @@
                 "bengkel",
                 "service-orders"
               ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "/ 2. Add Checklist (kondisi kendaraan)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
+            },
+            "description": "Tujuan: intake service order (status awal DRAFT).\nAkses: SA.\nBody: vehicle_id, customer_id, sa_employee_id/mechanic_id (opsional, UUID employee), complaint/notes (opsional).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"items\": [\n    { \"label\": \"Ban\", \"result\": \"OK\", \"notes\": \"Tekanan normal\" },\n    { \"label\": \"Rem\", \"result\": \"NOT_OK\", \"notes\": \"Kampas rem aus\" },\n    { \"label\": \"Aki\", \"result\": \"OK\" }\n  ]\n}"
-            },
-            "url": {
-              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/checklist",
-              "host": [
-                "{{URL}}"
-              ],
-              "path": [
-                "bengkel",
-                "service-orders",
-                "{{serviceOrderId}}",
-                "checklist"
-              ]
+              "raw": "{\n  \"vehicle_id\": \"{{vehicleId}}\",\n  \"customer_id\": \"{{customerId}}\",\n  \"sa_employee_id\": \"{{employeeId}}\",\n  \"mechanic_id\": \"\",\n  \"complaint\": \"Suara berisik di mesin saat akselerasi\",\n  \"notes\": \"Pelanggan minta estimasi dulu\"\n}"
             }
           },
-          "response": []
-        },
-        {
-          "name": "/ 3a. Add Item (Jasa)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"item_type\": \"service\",\n  \"description\": \"Ganti Oli Mesin\",\n  \"qty\": 1,\n  \"unit_price\": 150000,\n  \"standard_minutes\": 45\n}"
-            },
-            "url": {
-              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/items",
-              "host": [
-                "{{URL}}"
-              ],
-              "path": [
-                "bengkel",
-                "service-orders",
-                "{{serviceOrderId}}",
-                "items"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "/ 3b. Add Item (Part)",
+          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "const json = pm.response.json();",
-                  "if (json?.data?.id) {",
-                  "  pm.collectionVariables.set('serviceOrderItemId', json.data.id);",
-                  "  console.log('serviceOrderItemId tersimpan:', json.data.id);",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('serviceOrderId', payload?.id);",
+                  "  console.log('serviceOrderId tersimpan:', payload?.id);",
                   "}"
                 ],
                 "type": "text/javascript"
               }
             }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"item_type\": \"part\",\n  \"description\": \"Oli Mesin 5W-30 4L\",\n  \"qty\": 1,\n  \"unit_price\": 350000,\n  \"standard_minutes\": 0\n}"
-            },
-            "url": {
-              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/items",
-              "host": [
-                "{{URL}}"
-              ],
-              "path": [
-                "bengkel",
-                "service-orders",
-                "{{serviceOrderId}}",
-                "items"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "/ 4. Submit Estimate (→ ESTIMATED)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/submit-estimate",
-              "host": [
-                "{{URL}}"
-              ],
-              "path": [
-                "bengkel",
-                "service-orders",
-                "{{serviceOrderId}}",
-                "submit-estimate"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "/ 5. Approve Estimasi (→ APPROVED)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/approve",
-              "host": [
-                "{{URL}}"
-              ],
-              "path": [
-                "bengkel",
-                "service-orders",
-                "{{serviceOrderId}}",
-                "approve"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "/ 6. Konfirmasi Customer (→ IN_PROGRESS)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/customer-approve",
-              "host": [
-                "{{URL}}"
-              ],
-              "path": [
-                "bengkel",
-                "service-orders",
-                "{{serviceOrderId}}",
-                "customer-approve"
-              ]
-            }
-          },
-          "response": []
+          ]
         },
         {
           "name": "/ List Service Orders",
@@ -1099,42 +2280,20 @@
               "path": [
                 "bengkel",
                 "service-orders"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "/ List Service Orders by Status",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{URL}}bengkel/service-orders?status=IN_PROGRESS",
-              "host": [
-                "{{URL}}"
-              ],
-              "path": [
-                "bengkel",
-                "service-orders"
               ],
               "query": [
                 {
                   "key": "status",
-                  "value": "IN_PROGRESS"
+                  "value": ""
                 }
               ]
-            }
+            },
+            "description": "Tujuan: daftar order (bisa difilter ?status=DRAFT/ESTIMATED/...).\nAkses: BENGKEL."
           },
           "response": []
         },
         {
-          "name": "/ Get Service Order Detail",
+          "name": "/ Get Service Order By ID",
           "request": {
             "method": "GET",
             "header": [
@@ -1153,28 +2312,368 @@
                 "service-orders",
                 "{{serviceOrderId}}"
               ]
+            },
+            "description": "Tujuan: detail order + items + checklist.\nAkses: BENGKEL."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Update Service Order",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}"
+              ]
+            },
+            "description": "Tujuan: ubah order (hanya saat DRAFT).\nAkses: SA.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"complaint\": \"Suara berisik + oli rembes\",\n  \"notes\": \"Revisi keluhan\"\n}"
             }
           },
           "response": []
         },
         {
-          "name": "/ Cancel Order (→ CANCELLED)",
+          "name": "/ Add Checklist Items",
           "request": {
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/checklist",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "checklist"
+              ]
+            },
+            "description": "Tujuan: input checklist kondisi kendaraan (Mekanik/SA).\nAkses: WORKSHOP.\nBody: items[] label, result (OK|NOT_OK|NA), notes (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"label\": \"Kampas rem depan\", \"result\": \"NOT_OK\", \"notes\": \"Menipis\" },\n    { \"label\": \"Ban depan\", \"result\": \"OK\" }\n  ]\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Add Order Item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
               },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/items",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "items"
+              ]
+            },
+            "description": "Tujuan: tambah item pekerjaan/part (Mekanik/SA).\nAkses: WORKSHOP.\nBody: item_type (service|part), description, qty, unit_price, standard_minutes (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_type\": \"service\",\n  \"description\": \"Ganti kampas rem depan\",\n  \"qty\": 1,\n  \"unit_price\": 250000,\n  \"standard_minutes\": 45,\n  \"notes\": \"Pakai kampas original\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('serviceOrderItemId', payload?.id);",
+                  "  console.log('serviceOrderItemId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Update Order Item",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/items/{{serviceOrderItemId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "items",
+                "{{serviceOrderItemId}}"
+              ]
+            },
+            "description": "Tujuan: ubah item order.\nAkses: WORKSHOP.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unit_price\": 260000,\n  \"notes\": \"Harga update dari supplier\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Delete Order Item",
+          "request": {
+            "method": "DELETE",
+            "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
               }
             ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/items/{{serviceOrderItemId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "items",
+                "{{serviceOrderItemId}}"
+              ]
+            },
+            "description": "Tujuan: hapus item order.\nAkses: WORKSHOP."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Submit Estimate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/submit-estimate",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "submit-estimate"
+              ]
+            },
+            "description": "Tujuan: submit estimasi biaya (DRAFT/CHECKLIST -> ESTIMATED).\nAkses: SA."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Approve Estimate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/approve",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "approve"
+              ]
+            },
+            "description": "Tujuan: approve estimasi (ESTIMATED -> APPROVED). Self-approval diperbolehkan, ditandai is_self_approved.\nAkses: SA."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Customer Approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/customer-approve",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "customer-approve"
+              ]
+            },
+            "description": "Tujuan: konfirmasi customer setuju (APPROVED -> IN_PROGRESS).\nAkses: SA."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Start Work (Mekanik)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/start-work",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "start-work"
+              ]
+            },
+            "description": "Tujuan: mulai pengerjaan (clock-in). Order harus berstatus IN_PROGRESS.\nAkses: Mekanik (WORKSHOP).\nBody: mechanic_id (opsional, UUID employee mekanik — terisi hanya jika order belum punya mechanic).\nHanya bisa sekali; error jika sudah pernah start.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"Customer menolak estimasi\"\n}"
+              "raw": "{\n  \"mechanic_id\": \"\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "/ Complete Work (Mekanik)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/complete",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "complete"
+              ]
             },
+            "description": "Tujuan: selesaikan pengerjaan (clock-out). Order IN_PROGRESS -> DONE.\nAkses: Mekanik (WORKSHOP).\nMenghitung actual_minutes (durasi clock-in -> clock-out) & efficiency = total_standard_minutes / actual_minutes."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Close Order (SA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/close",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "bengkel",
+                "service-orders",
+                "{{serviceOrderId}}",
+                "close"
+              ]
+            },
+            "description": "Tujuan: tutup order secara administrasi. Order DONE -> CLOSED (mencatat closed_at).\nAkses: SA."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Cancel Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{URL}}bengkel/service-orders/{{serviceOrderId}}/cancel",
               "host": [
@@ -1186,7 +2685,332 @@
                 "{{serviceOrderId}}",
                 "cancel"
               ]
+            },
+            "description": "Tujuan: batalkan order (catat alasan).\nAkses: SA.\nBody: reason (min 1).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Customer membatalkan perbaikan\"\n}"
             }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13. File Upload (MinIO - Presigned URL)",
+      "description": "MODUL GENERIK UPLOAD FILE (presigned URL MinIO).\nAlur 4 langkah (file TIDAK lewat backend):\n  1) POST /uploads/presign        -> dapat { fileUploadId, objectKey, presignedUrl, maxSizeBytes }\n  2) PUT file LANGSUNG ke presignedUrl (MinIO) — pakai Content-Type yang sesuai\n  3) POST /uploads/:id/confirm     -> backend verifikasi HeadObject, status -> active\n  4) GET /uploads/:id/url          -> presigned GET URL untuk display/download\n\nKONTEKS (uploadable_type) & whitelist:\n  - user_profile     : image/jpeg, image/png  (max 2 MB)\n  - employee_photo   : image/jpeg, image/png  (max 2 MB)\n  - invoice_supplier : application/pdf, image/jpeg, image/png (max 10 MB)\n  - payment_proof    : image/jpeg, image/png  (max 5 MB)\n\nOBJECT KEY: {folder}/{company_id}/{uploadable_type}/{uploadable_id}/{uuid}-{nama_file}\n  profiles/... (user_profile & employee_photo), invoices/... (invoice_supplier), payments/... (payment_proof)\n\nGuard: wajib login. presign butuh company (dari token). confirm/get/list: company sama ATAU scope holding.\nMinIO: bucket sigma-files. PUT URL expire 10 menit, GET URL expire 30 menit.",
+      "item": [
+        {
+          "name": "/ Presign Upload (Request PUT URL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads/presign",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads",
+                "presign"
+              ]
+            },
+            "description": "Tujuan: request presigned PUT URL + buat record file_uploads status 'pending_confirmation'.\nAkses: login + company (company diambil dari token).\nBody: filename, content_type, uploadable_type (dari daftar konteks), uploadable_id (uuid entity pemilik).\nValidasi content-type & extension dicek backend SEBELUM URL dibuat.\nLangkah berikut: PUT file ke presignedUrl langsung ke MinIO.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"nota-supplier.pdf\",\n  \"content_type\": \"application/pdf\",\n  \"uploadable_type\": \"invoice_supplier\",\n  \"uploadable_id\": \"11111111-1111-1111-1111-111111111111\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.fileUploadId) {",
+                  "  pm.collectionVariables.set('fileUploadId', payload?.fileUploadId);",
+                  "  console.log('fileUploadId tersimpan:', payload?.fileUploadId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Confirm Upload (Verify HeadObject)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads/{{fileUploadId}}/confirm",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads",
+                "{{fileUploadId}}",
+                "confirm"
+              ]
+            },
+            "description": "Tujuan: verifikasi file benar-benar ada di MinIO lewat HeadObject (statObject),\ncek ukuran vs whitelist & content-type, update status -> 'active'.\nAkses: login (company sama / scope holding).\nJika ukuran > maxSizeBytes atau mime tidak sesuai -> object dihapus & upload ditolak."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get Presigned GET URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads/{{fileUploadId}}/url",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads",
+                "{{fileUploadId}}",
+                "url"
+              ]
+            },
+            "description": "Tujuan: dapatkan presigned GET URL (temporary, expire 30 menit) untuk display/download file.\nAkses: login (company sama / scope holding).\nResponse: { data: { url, expires_in_seconds, file } }."
+          },
+          "response": []
+        },
+        {
+          "name": "/ List Files of Entity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads"
+              ],
+              "query": [
+                {
+                  "key": "uploadable_type",
+                  "value": "invoice_supplier"
+                },
+                {
+                  "key": "uploadable_id",
+                  "value": "11111111-1111-1111-1111-111111111111"
+                }
+              ]
+            },
+            "description": "Tujuan: daftar semua file ACTIVE milik satu entity (polymorphic).\nAkses: login. Scope holding melihat semua company; selain itu hanya company sendiri.\nQuery: uploadable_type, uploadable_id."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "14. Purchasing - Invoice Supplier (+ Bukti Transfer)",
+      "description": "Modul CONTOH integrasi file-upload: invoice supplier + upload bukti transfer (payment_proof).\nMenunjukkan cara module lain memanggil FileUploadService (TANPA duplikasi logic upload).\n\nAlur upload bukti transfer (role finance):\n  1) POST .../invoices-supplier/:id/payment-proof/presign   -> presigned PUT URL\n  2) PUT file langsung ke MinIO\n  3) POST .../invoices-supplier/:id/payment-proof/:fileId/confirm\n  4) GET .../invoices-supplier/:id/payment-proof            -> list + presigned GET URL\n\nGuard: FINANCE untuk upload/confirm; PACKMAN+FINANCE untuk baca.",
+      "item": [
+        {
+          "name": "/ List Invoices Supplier",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier"
+              ]
+            },
+            "description": "Tujuan: daftar invoice supplier.\nAkses: FINANCE + PACKMAN."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Invoice Supplier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier"
+              ]
+            },
+            "description": "Tujuan: buat invoice supplier (status awal DRAFT).\nAkses: PACKMAN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supplier_name\": \"PT Sumber Part Jaya\",\n  \"invoice_no\": \"INV-2026-001\",\n  \"amount\": 2500000,\n  \"notes\": \"Sparepart kompresor\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.id) {",
+                  "  pm.collectionVariables.set('invoiceSupplierId', payload?.id);",
+                  "  console.log('invoiceSupplierId tersimpan:', payload?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Upload Payment Proof - Presign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier/{{invoiceSupplierId}}/payment-proof/presign",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier",
+                "{{invoiceSupplierId}}",
+                "payment-proof",
+                "presign"
+              ]
+            },
+            "description": "Tujuan: request presigned PUT URL untuk upload bukti transfer (konteks payment_proof).\nAkses: FINANCE. Company di-resolve dari INVOICE (bukan uploader).\nBody: filename, content_type (image/jpeg | image/png, max 5 MB).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"bukti-transfer.png\",\n  \"content_type\": \"image/png\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const payload = (json?.data && typeof json.data === 'object' && 'data' in json.data) ? json.data.data : json.data;",
+                  "if (payload?.fileUploadId) {",
+                  "  pm.collectionVariables.set('fileUploadId', payload?.fileUploadId);",
+                  "  console.log('fileUploadId tersimpan:', payload?.fileUploadId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Upload Payment Proof - Confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier/{{invoiceSupplierId}}/payment-proof/{{fileUploadId}}/confirm",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier",
+                "{{invoiceSupplierId}}",
+                "payment-proof",
+                "{{fileUploadId}}",
+                "confirm"
+              ]
+            },
+            "description": "Tujuan: verifikasi bukti transfer di MinIO, status -> active.\nAkses: FINANCE."
+          },
+          "response": []
+        },
+        {
+          "name": "/ List Payment Proofs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier/{{invoiceSupplierId}}/payment-proof",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier",
+                "{{invoiceSupplierId}}",
+                "payment-proof"
+              ]
+            },
+            "description": "Tujuan: daftar bukti transfer invoice + presigned GET URL tiap file (untuk display).\nAkses: FINANCE + PACKMAN."
           },
           "response": []
         }

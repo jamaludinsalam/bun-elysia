@@ -6,6 +6,7 @@ import { FieldEncryptionService } from '../../../../infrastructure/encryption/fi
 import { environment } from '../../../../config/environtment.constant'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 import { UserEntity } from '../../user/entities/user.entity'
+import { CompanyUserRoleEntity } from '../../../authorization/role/entities/company-user-role.entity'
 
 export interface CreateEmployeeDto {
   user_id: string
@@ -33,13 +34,34 @@ export class EmployeeService {
   private repo: Repository<EmployeeEntity>
   private historyRepo: Repository<EmployeePositionHistoryEntity>
   private userRepo: Repository<UserEntity>
+  private curRepo: Repository<CompanyUserRoleEntity>
   private crypto: FieldEncryptionService
 
   constructor(dataSource: DataSource) {
     this.repo = dataSource.getRepository(EmployeeEntity)
     this.historyRepo = dataSource.getRepository(EmployeePositionHistoryEntity)
     this.userRepo = dataSource.getRepository(UserEntity)
+    this.curRepo = dataSource.getRepository(CompanyUserRoleEntity)
     this.crypto = new FieldEncryptionService(environment.fieldEncryptionKey!)
+  }
+
+  /**
+   * Resolve company tempat employee bernaung.
+   * Employee tidak punya kolom company_id — company melekat via user's PRIMARY role
+   * di `company_user_role`. Dipakai untuk object key foto employee.
+   */
+  async getCompanyId(employeeId: string): Promise<string> {
+    const employee = await this.repo.findOne({ where: { id: employeeId } })
+    if (!employee) throw new BusinessError('Employee tidak ditemukan', StatusCode.NotFound)
+    if (!employee.user_id) throw new BusinessError('Employee belum terhubung ke user', StatusCode.Forbidden)
+
+    const primary = await this.curRepo.findOne({
+      where: { user_id: employee.user_id, is_primary: true },
+    })
+    if (!primary?.company_id) {
+      throw new BusinessError('Employee belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
+    }
+    return primary.company_id
   }
 
   async findAll(): Promise<EmployeeEntity[] | []> {

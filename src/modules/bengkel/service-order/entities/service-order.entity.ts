@@ -97,8 +97,15 @@ export class ServiceOrderEntity {
   @Column({ type: 'int', nullable: true })
   actual_minutes: number
 
+  // Rasio standard vs aktual (1 = tepat waktu, >1 lebih cepat, <1 lebih lambat)
   @Column({ type: 'double precision', nullable: true })
   efficiency: number
+
+  @Column({ type: 'timestamp', nullable: true })
+  completed_at: Date
+
+  @Column({ type: 'timestamp', nullable: true })
+  closed_at: Date
 
   @OneToMany(() => 'ServiceOrderItemEntity' as any, 'service_order')
   items: any[]

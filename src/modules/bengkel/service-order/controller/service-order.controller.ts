@@ -216,6 +216,54 @@ export const serviceOrderController = new Elysia()
     })
   })
 
+  // POST /bengkel/service-orders/:id/start-work (Mekanik)
+  .post('/:id/start-work', async ({ params, body, serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    guardRole(user, WORKSHOP_ROLES)
+
+    const order = await serviceOrderService.startWork(user.company_id, params.id, body.mechanic_id)
+    if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    return { data: order }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    }),
+    body: t.Object({
+      mechanic_id: t.Optional(t.String({ format: 'uuid' }))
+    })
+  })
+
+  // POST /bengkel/service-orders/:id/complete (Mekanik)
+  .post('/:id/complete', async ({ params, serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    guardRole(user, WORKSHOP_ROLES)
+
+    const order = await serviceOrderService.completeWork(user.company_id, params.id)
+    if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    return { data: order }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    })
+  })
+
+  // POST /bengkel/service-orders/:id/close (SA — administrasi penutupan)
+  .post('/:id/close', async ({ params, serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    guardRole(user, SA_ORDER_ROLES)
+
+    const order = await serviceOrderService.closeOrder(user.company_id, params.id)
+    if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    return { data: order }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    })
+  })
+
   // POST /bengkel/service-orders/:id/cancel (SA)
   .post('/:id/cancel', async ({ params, body, serviceOrderService, ...ctx }) => {
     const user = await guardAuth(ctx)

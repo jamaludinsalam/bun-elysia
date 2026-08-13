@@ -71,3 +71,18 @@ export const WORKSHOP_ROLES = [
   'mekanik_supervisor',
   'mekanik'
 ]
+
+/** Role finance & kasir — eksekusi transfer, upload bukti pembayaran, rekonsiliasi kas */
+export const FINANCE_ROLES = [
+  'superadmin',
+  'pimpinan_anak_perusahaan',
+  'finance',
+  'kasir'
+]
+
+/** Role packman — kelola stok part, purchase request, data & harga supplier */
+export const PACKMAN_ROLES = [
+  'superadmin',
+  'pimpinan_anak_perusahaan',
+  'packman'
+]

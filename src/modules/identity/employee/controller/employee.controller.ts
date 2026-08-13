@@ -2,12 +2,14 @@
 import { Elysia, t } from 'elysia'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import { EmployeeService } from '../service/employee.service'
+import { FileUploadService } from '../../../file-upload/service/file-upload.service'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
 import { HOLDING_ADMIN_ROLES } from '../../../../infrastructure/plugins/auth'
 
 export const employeeController = new Elysia()
   .decorate('employeeService', new EmployeeService(dataSource))
+  .decorate('fileUploadService', new FileUploadService(dataSource))
 
   // POST /identity/employees
   .post('/', async ({ body, employeeService, set, ...ctx }) => {
@@ -46,24 +48,32 @@ export const employeeController = new Elysia()
   })
 
   // GET /identity/employees/
-  .get('/', async ({ employeeService, ...ctx }) => {
+  .get('/', async ({ employeeService, fileUploadService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'holding')
     guardRole(user, HOLDING_ADMIN_ROLES)
 
-    const employee = await employeeService.findAll()
-    return { data: employee }
+    const employees = await employeeService.findAll()
+    // Sertakan photo_url per employee supaya frontend langsung bisa render foto
+    const data = []
+    for (const employee of employees) {
+      const photoUrl = await fileUploadService.getEntityPhotoUrl('employee_photo', employee.id)
+      data.push({ ...employee, photo_url: photoUrl })
+    }
+    return { data }
   })
 
   // GET /identity/employees/:id
-  .get('/:id', async ({ params, employeeService, ...ctx }) => {
+  .get('/:id', async ({ params, employeeService, fileUploadService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'holding')
     guardRole(user, HOLDING_ADMIN_ROLES)
 
     const employee = await employeeService.findById(params.id)
     if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
-    return { data: employee }
+
+    const photoUrl = await fileUploadService.getEntityPhotoUrl('employee_photo', employee.id)
+    return { data: { ...employee, photo_url: photoUrl } }
   }, {
     params: t.Object({
       id: t.String({ format: 'uuid' })
@@ -103,5 +113,107 @@ export const employeeController = new Elysia()
   }, {
     params: t.Object({
       id: t.String({ format: 'uuid' })
+    })
+  })
+
+  // ─── Integrasi file-upload: foto profile employee ───
+  // Akses: admin holding (upload foto siapa pun) ATAU user yang foto-nya sendiri.
+
+  // POST /identity/employees/:id/photo/presign
+  // → presigned PUT URL untuk upload foto langsung ke MinIO.
+  // Company di object key di-resolve dari company employee (bukan dari uploader),
+  // supaya admin holding bisa upload untuk employee di company mana pun.
+  .post('/:id/photo/presign', async ({ params, body, employeeService, fileUploadService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+
+    const employee = await employeeService.findById(params.id)
+    if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
+
+    const isAdmin = user.scope === 'holding' && HOLDING_ADMIN_ROLES.includes(user.role)
+    const isOwner = employee.user_id === user.id
+    if (!isAdmin && !isOwner) {
+      throw new BusinessError('Forbidden. Hanya admin atau pemilik foto yang bisa upload.', StatusCode.Forbidden)
+    }
+
+    const companyId = await employeeService.getCompanyId(employee.id)
+    const result = await fileUploadService.presign({
+      filename: body.filename,
+      contentType: body.content_type,
+      uploadableType: 'employee_photo',
+      uploadableId: employee.id,
+      companyId,
+      uploadedBy: user.id,
+    })
+    set.status = 201
+    return { data: result }
+  }, {
+    params: t.Object({ id: t.String({ format: 'uuid' }) }),
+    body: t.Object({
+      filename: t.String({ minLength: 1 }),
+      content_type: t.String({ minLength: 1 })
+    })
+  })
+
+  // POST /identity/employees/:id/photo/:fileId/confirm
+  // → verifikasi HeadObject MinIO, status record jadi 'active'.
+  .post('/:id/photo/:fileId/confirm', async ({ params, employeeService, fileUploadService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+
+    const employee = await employeeService.findById(params.id)
+    if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
+
+    const isAdmin = user.scope === 'holding' && HOLDING_ADMIN_ROLES.includes(user.role)
+    const isOwner = employee.user_id === user.id
+    if (!isAdmin && !isOwner) {
+      throw new BusinessError('Forbidden. Hanya admin atau pemilik foto yang bisa konfirmasi.', StatusCode.Forbidden)
+    }
+
+    const companyId = await employeeService.getCompanyId(employee.id)
+    const record = await fileUploadService.confirm(params.fileId, { company_id: companyId, scope: 'company' })
+    return { data: record }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' }),
+      fileId: t.String({ format: 'uuid' })
+    })
+  })
+
+  // GET /identity/employees/:id/photo/url
+  // → presigned GET URL foto profile saat ini (untuk display di frontend).
+  .get('/:id/photo/url', async ({ params, employeeService, fileUploadService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+
+    const employee = await employeeService.findById(params.id)
+    if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
+
+    const isAdmin = user.scope === 'holding' && HOLDING_ADMIN_ROLES.includes(user.role)
+    const isOwner = employee.user_id === user.id
+    if (!isAdmin && !isOwner) {
+      throw new BusinessError('Forbidden. Hanya admin atau pemilik foto yang bisa melihat.', StatusCode.Forbidden)
+    }
+
+    const url = await fileUploadService.getEntityPhotoUrl('employee_photo', employee.id)
+    return { data: { url } }
+  }, {
+    params: t.Object({ id: t.String({ format: 'uuid' }) })
+  })
+
+  // POST /identity/employees/:id/photo/move
+  // → pindahkan foto employee saat mutasi ke company lain (copy + delete + update object_key).
+  // Dipanggil oleh admin HOLDING setelah role user di-assign ke company baru.
+  .post('/:id/photo/move', async ({ params, body, employeeService, fileUploadService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
+    const employee = await employeeService.findById(params.id)
+    if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
+
+    const moved = await fileUploadService.moveFilesToCompany('employee_photo', employee.id, body.to_company_id)
+    return { data: { moved_count: moved.length, files: moved } }
+  }, {
+    params: t.Object({ id: t.String({ format: 'uuid' }) }),
+    body: t.Object({
+      to_company_id: t.String({ format: 'uuid' })
     })
   })

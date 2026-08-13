@@ -18,6 +18,9 @@ import { authPlugin } from "./infrastructure/plugins/auth.plugin";
 import serverTiming from "@elysia/server-timing";
 import { ip } from "elysia-ip";
 import { bengkelModule } from "./modules/bengkel/bengkel.module";
+import { fileUploadModule } from "./modules/file-upload/file-upload.module";
+import { ensureBucket } from "./infrastructure/storage/minio";
+import { purchasingModule } from "./modules/purchasing/purchasing.module";
 
 
 const t0 = performance.now();
@@ -50,9 +53,16 @@ const app = new Elysia()
             .use(organizationModule)
             .use(identityModule)
             .use(bengkelModule)
+            .use(fileUploadModule)
+            .use(purchasingModule)
             // .use(userModule)
             // ==================================================
             .listen(APP_PORT);
+
+// Inisialisasi bucket MinIO (best-effort — jangan crash app kalau MinIO belum reachable)
+ensureBucket().catch((error: any) =>
+  console.error('⚠️ MinIO bucket init gagal:', error?.message ?? error)
+);
 
 
 const elapsed = performance.now() - t0;  

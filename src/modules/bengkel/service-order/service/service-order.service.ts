@@ -309,6 +309,69 @@ export class ServiceOrderService {
     return this.findById(companyId, orderId)
   }
 
+  // ─── Eksekusi Work Order (Mekanik) ───
+  async startWork(companyId: string, orderId: string, mechanicId?: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (order.order_status !== 'IN_PROGRESS') {
+      throw new BusinessError('Order harus berstatus IN_PROGRESS sebelum mulai pengerjaan', StatusCode.BadRequest)
+    }
+    if (order.clock_in_at) {
+      throw new BusinessError('Pengerjaan sudah dimulai sebelumnya', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(orderId, {
+      clock_in_at: new Date(),
+      ...(mechanicId && !order.mechanic_id ? { mechanic_id: mechanicId } : {})
+    })
+    return this.findById(companyId, orderId)
+  }
+
+  async completeWork(companyId: string, orderId: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (order.order_status !== 'IN_PROGRESS') {
+      throw new BusinessError('Order harus berstatus IN_PROGRESS untuk diselesaikan', StatusCode.BadRequest)
+    }
+    if (!order.clock_in_at) {
+      throw new BusinessError('Pengerjaan belum dimulai. Lakukan start-work terlebih dahulu', StatusCode.BadRequest)
+    }
+
+    const clockOutAt = new Date()
+    const clockInMs = new Date(order.clock_in_at).getTime()
+    const actualMinutes = Math.max(1, Math.round((clockOutAt.getTime() - clockInMs) / 60000))
+
+    const standard = Number(order.total_standard_minutes || 0)
+    const efficiency = standard > 0 && actualMinutes > 0 ? Number((standard / actualMinutes).toFixed(2)) : 0
+
+    await this.orderRepo.update(orderId, {
+      order_status: 'DONE',
+      clock_out_at: clockOutAt,
+      actual_minutes: actualMinutes,
+      efficiency,
+      completed_at: clockOutAt
+    })
+    return this.findById(companyId, orderId)
+  }
+
+  // ─── Closing (Administrasi SA) ───
+  async closeOrder(companyId: string, orderId: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (order.order_status !== 'DONE') {
+      throw new BusinessError('Order harus berstatus DONE untuk di-close', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(orderId, {
+      order_status: 'CLOSED',
+      closed_at: new Date()
+    })
+    return this.findById(companyId, orderId)
+  }
+
   async cancel(companyId: string, orderId: string, reason: string): Promise<ServiceOrderEntity | null> {
     const order = await this.getOrder(companyId, orderId)
     if (!order) return null
