@@ -7,6 +7,8 @@ import { bengkelCustomerModule } from './customer/bengkel-costumer.module'
 import { bengkelServiceOrderModule } from './service-order/bengkel-service-order.module'
 import { bengkelJobStandardModule } from './job-standard/bengkel-job-standard.module'
 import { bengkelStockPartModule } from './stock-part/bengkel-stock-part.module'
+import { bengkelInvoiceCustomerModule } from './invoice-customer/bengkel-invoice-customer.module'
+import { bengkelSuratJalanModule } from './surat-jalan/bengkel-surat-jalan.module'
 
 export const bengkelModule = new Elysia({ prefix: '/bengkel' })
   .use(bengkelCustomerModule)      // → /bengkel/customers
@@ -14,3 +16,5 @@ export const bengkelModule = new Elysia({ prefix: '/bengkel' })
   .use(bengkelServiceOrderModule)  // → /bengkel/service-orders
   .use(bengkelJobStandardModule)   // → /bengkel/job-standards
   .use(bengkelStockPartModule)     // → /bengkel/stock-parts
+  .use(bengkelInvoiceCustomerModule) // → /bengkel/invoices-customer
+  .use(bengkelSuratJalanModule)    // → /bengkel/surat-jalan

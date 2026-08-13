@@ -24,6 +24,10 @@ export class ServiceOrderItemEntity {
   @Column({ type: 'varchar', length: 200 })
   description: string
 
+  // Opsional: referensi part stok (untuk integrasi stock_movements OUT)
+  @Column({ type: 'uuid', nullable: true })
+  part_id: string | null
+
   @Column({ type: 'int', default: 1 })
   qty: number
 

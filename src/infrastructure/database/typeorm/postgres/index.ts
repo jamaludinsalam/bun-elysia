@@ -27,6 +27,11 @@ import { InvoiceSupplierEntity } from '../../../../modules/purchasing/invoice-su
 import { JobStandardEntity } from '../../../../modules/bengkel/job-standard/entities/job-standard.entity'
 import { PartEntity } from '../../../../modules/bengkel/stock-part/entities/part.entity'
 import { StockMovementEntity } from '../../../../modules/bengkel/stock-part/entities/stock-movement.entity'
+import { SupplierEntity } from '../../../../modules/purchasing/supplier/entities/supplier.entity'
+import { SupplierPriceListEntity } from '../../../../modules/purchasing/supplier/entities/supplier-price-list.entity'
+import { SupplierPriceHistoryEntity } from '../../../../modules/purchasing/supplier/entities/supplier-price-history.entity'
+import { InvoiceCustomerEntity } from '../../../../modules/bengkel/invoice-customer/entities/invoice-customer.entity'
+import { SuratJalanEntity } from '../../../../modules/bengkel/surat-jalan/entities/surat-jalan.entity'
 
 const dataSource = new DataSource({
   type: 'postgres',
@@ -67,6 +72,13 @@ const dataSource = new DataSource({
     JobStandardEntity,
     PartEntity,
     StockMovementEntity,
+
+    SupplierEntity,
+    SupplierPriceListEntity,
+    SupplierPriceHistoryEntity,
+
+    InvoiceCustomerEntity,
+    SuratJalanEntity,
 
     // path.join(__dirname, '../../../../modules/**/entities/*.entity.{ts,js}')
   ],

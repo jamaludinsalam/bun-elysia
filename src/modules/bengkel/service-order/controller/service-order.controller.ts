@@ -2,12 +2,14 @@
 import { Elysia, t } from 'elysia'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import { ServiceOrderService } from '../service/service-order.service'
+import { InvoiceCustomerService } from '../../invoice-customer/service/invoice-customer.service'
 import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
 import { BENGKEL_ROLES, SA_ORDER_ROLES, WORKSHOP_ROLES, FINANCE_ROLES } from '../../../../infrastructure/plugins/auth'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
 export const serviceOrderController = new Elysia()
   .decorate('serviceOrderService', new ServiceOrderService(dataSource))
+  .decorate('invoiceCustomerService', new InvoiceCustomerService(dataSource))
 
   // GET /bengkel/service-orders?status=DRAFT
   .get('/', async ({ query, serviceOrderService, ...ctx }) => {
@@ -127,6 +129,7 @@ export const serviceOrderController = new Elysia()
       qty: t.Optional(t.Number({ minimum: 1 })),
       unit_price: t.Optional(t.Number({ minimum: 0 })),
       standard_minutes: t.Optional(t.Number({ minimum: 0 })),
+      part_id: t.Optional(t.String({ format: 'uuid' })),
       notes: t.Optional(t.String())
     })
   })
@@ -150,6 +153,7 @@ export const serviceOrderController = new Elysia()
       qty: t.Optional(t.Number({ minimum: 1 })),
       unit_price: t.Optional(t.Number({ minimum: 0 })),
       standard_minutes: t.Optional(t.Number({ minimum: 0 })),
+      part_id: t.Optional(t.String({ format: 'uuid' })),
       notes: t.Optional(t.String())
     })
   })
@@ -265,13 +269,14 @@ export const serviceOrderController = new Elysia()
   })
 
   // POST /bengkel/service-orders/:id/payment (SA — terima pembayaran)
-  .post('/:id/payment', async ({ params, body, serviceOrderService, ...ctx }) => {
+  .post('/:id/payment', async ({ params, body, serviceOrderService, invoiceCustomerService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
     guardRole(user, SA_ORDER_ROLES)
 
     const order = await serviceOrderService.receivePayment(user.company_id, params.id, body)
     if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    await invoiceCustomerService.syncPaymentStatus(user.company_id, params.id)
     return { data: order }
   }, {
     params: t.Object({
@@ -285,13 +290,14 @@ export const serviceOrderController = new Elysia()
   })
 
   // POST /bengkel/service-orders/:id/handover (SA — setoran ke Finance)
-  .post('/:id/handover', async ({ params, serviceOrderService, ...ctx }) => {
+  .post('/:id/handover', async ({ params, serviceOrderService, invoiceCustomerService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
     guardRole(user, SA_ORDER_ROLES)
 
     const order = await serviceOrderService.handoverToFinance(user.company_id, params.id)
     if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    await invoiceCustomerService.syncPaymentStatus(user.company_id, params.id)
     return { data: order }
   }, {
     params: t.Object({
@@ -300,13 +306,14 @@ export const serviceOrderController = new Elysia()
   })
 
   // POST /bengkel/service-orders/:id/reconcile (Finance — rekonsiliasi kas)
-  .post('/:id/reconcile', async ({ params, serviceOrderService, ...ctx }) => {
+  .post('/:id/reconcile', async ({ params, serviceOrderService, invoiceCustomerService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
     guardRole(user, FINANCE_ROLES)
 
     const order = await serviceOrderService.reconcile(user.company_id, params.id, user.id)
     if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    await invoiceCustomerService.syncPaymentStatus(user.company_id, params.id)
     return { data: order }
   }, {
     params: t.Object({

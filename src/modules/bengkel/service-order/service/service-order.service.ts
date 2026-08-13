@@ -5,6 +5,8 @@ import { ServiceOrderItemEntity } from '../entities/service-order-item.entity'
 import { ChecklistItemEntity } from '../entities/checklist-item.entity'
 import { CustomerEntity } from '../../customer/entities/customer.entity'
 import { VehicleEntity } from '../../vehicle/entities/vehicle.entity'
+import { PartEntity } from '../../stock-part/entities/part.entity'
+import { StockMovementEntity } from '../../stock-part/entities/stock-movement.entity'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
 // Status yang masih boleh diedit item/checklist-nya (belum mulai dikerjakan)
@@ -41,6 +43,7 @@ export interface CreateServiceOrderItemDto {
   qty?: number
   unit_price?: number
   standard_minutes?: number
+  part_id?: string
   notes?: string
 }
 
@@ -49,6 +52,7 @@ export interface UpdateServiceOrderItemDto {
   qty?: number
   unit_price?: number
   standard_minutes?: number
+  part_id?: string
   notes?: string
 }
 
@@ -58,6 +62,8 @@ export class ServiceOrderService {
   private checklistRepo: Repository<ChecklistItemEntity>
   private customerRepo: Repository<CustomerEntity>
   private vehicleRepo: Repository<VehicleEntity>
+  private partRepo: Repository<PartEntity>
+  private movementRepo: Repository<StockMovementEntity>
 
   constructor(dataSource: DataSource) {
     this.orderRepo = dataSource.getRepository(ServiceOrderEntity)
@@ -65,6 +71,8 @@ export class ServiceOrderService {
     this.checklistRepo = dataSource.getRepository(ChecklistItemEntity)
     this.customerRepo = dataSource.getRepository(CustomerEntity)
     this.vehicleRepo = dataSource.getRepository(VehicleEntity)
+    this.partRepo = dataSource.getRepository(PartEntity)
+    this.movementRepo = dataSource.getRepository(StockMovementEntity)
   }
 
   private async getOrder(companyId: string, id: string): Promise<ServiceOrderEntity | null> {
@@ -201,16 +209,24 @@ export class ServiceOrderService {
       throw new BusinessError('Item tidak bisa ditambah setelah order dikerjakan', StatusCode.BadRequest)
     }
 
+    const qty = dto.qty ?? 1
     const data: DeepPartial<ServiceOrderItemEntity> = {
       company_id: companyId,
       service_order_id: orderId,
       item_type: dto.item_type,
       description: dto.description,
-      qty: dto.qty ?? 1,
+      qty,
       unit_price: dto.unit_price ?? 0,
-      subtotal: Number(dto.qty ?? 1) * Number(dto.unit_price ?? 0),
+      subtotal: qty * Number(dto.unit_price ?? 0),
       standard_minutes: dto.standard_minutes,
+      part_id: dto.part_id,
       notes: dto.notes
+    }
+
+    // Integrasi stok: kurangi stok part saat item part ditambahkan (saat order masih editable,
+    // stok dikembalikan jika item dihapus/order dibatalkan).
+    if (dto.item_type === 'part' && dto.part_id) {
+      await this.deductStock(companyId, orderId, dto.part_id, qty)
     }
 
     const item = this.itemRepo.create(data)
@@ -234,13 +250,40 @@ export class ServiceOrderService {
     const item = await this.itemRepo.findOne({ where: { id: itemId, service_order_id: orderId, company_id: companyId } })
     if (!item) return null
 
-    await this.itemRepo.update(itemId, dto)
+    // Integrasi stok: sesuaikan mutasi stok jika part/qty berubah (dalam transaksi)
+    await this.partRepo.manager.transaction(async (manager) => {
+      const changes: any = { ...dto }
+      let newPartId = dto.part_id !== undefined ? dto.part_id : item.part_id
+      let newQty = dto.qty !== undefined ? dto.qty : item.qty
 
-    const updated = await this.itemRepo.findOne({ where: { id: itemId } })
-    if (updated) {
-      const subtotal = Number(updated.qty ?? 1) * Number(updated.unit_price ?? 0)
-      await this.itemRepo.update(itemId, { subtotal })
-    }
+      // part berubah: kembalikan stok part lama, kurangi stok part baru
+      if (item.item_type === 'part') {
+        if (item.part_id && newPartId && item.part_id !== newPartId) {
+          await this.restoreStockTx(manager, companyId, orderId, item.part_id, item.qty)
+          await this.deductStockTx(manager, companyId, orderId, newPartId, newQty)
+        } else if (item.part_id && !newPartId) {
+          // part dihapus dari item — kembalikan stok
+          await this.restoreStockTx(manager, companyId, orderId, item.part_id, item.qty)
+        } else if (!item.part_id && newPartId) {
+          await this.deductStockTx(manager, companyId, orderId, newPartId, newQty)
+        } else if (item.part_id && newPartId === item.part_id && newQty !== item.qty) {
+          const diff = newQty - item.qty
+          if (diff > 0) {
+            await this.deductStockTx(manager, companyId, orderId, item.part_id, diff)
+          } else {
+            await this.restoreStockTx(manager, companyId, orderId, item.part_id, Math.abs(diff))
+          }
+        }
+      }
+
+      await manager.update(ServiceOrderItemEntity, itemId, changes)
+
+      const updated = await manager.findOne(ServiceOrderItemEntity, { where: { id: itemId } })
+      if (updated) {
+        const subtotal = Number(updated.qty ?? 1) * Number(updated.unit_price ?? 0)
+        await manager.update(ServiceOrderItemEntity, itemId, { subtotal })
+      }
+    })
 
     await this.recomputeTotals(orderId)
     return this.itemRepo.findOne({ where: { id: itemId } })
@@ -255,6 +298,11 @@ export class ServiceOrderService {
 
     const item = await this.itemRepo.findOne({ where: { id: itemId, service_order_id: orderId, company_id: companyId } })
     if (!item) return false
+
+    // Integrasi stok: kembalikan stok part yang dikurangi
+    if (item.item_type === 'part' && item.part_id) {
+      await this.restoreStock(companyId, orderId, item.part_id, item.qty)
+    }
 
     await this.itemRepo.delete(itemId)
     await this.recomputeTotals(orderId)
@@ -458,6 +506,17 @@ export class ServiceOrderService {
       throw new BusinessError('Order tidak bisa dibatalkan pada status saat ini', StatusCode.BadRequest)
     }
 
+    // Integrasi stok: kembalikan stok part yang sudah dikurangi (belum dikerjakan)
+    const items = await this.itemRepo.find({
+      where: { service_order_id: orderId, company_id: companyId, item_type: 'part' }
+    })
+    for (const item of items) {
+      if (item.part_id) {
+        await this.restoreStock(companyId, orderId, item.part_id, item.qty)
+        await this.itemRepo.update(item.id, { part_id: null })
+      }
+    }
+
     await this.orderRepo.update(orderId, {
       order_status: 'CANCELLED',
       cancel_reason: reason
@@ -488,5 +547,68 @@ export class ServiceOrderService {
       estimated_total: total,
       total_standard_minutes: standard
     })
+  }
+
+  // ─── Integrasi Stok (stock_movements OUT saat part dipakai) ───
+
+  private async deductStock(companyId: string, orderId: string, partId: string, qty: number): Promise<void> {
+    await this.partRepo.manager.transaction((manager) =>
+      this.deductStockTx(manager, companyId, orderId, partId, qty)
+    )
+  }
+
+  private async deductStockTx(manager: any, companyId: string, orderId: string, partId: string, qty: number): Promise<void> {
+    const part = await manager.findOne(PartEntity, { where: { id: partId, company_id: companyId } })
+    if (!part) throw new BusinessError('Part tidak ditemukan atau bukan milik company ini', StatusCode.NotFound)
+
+    if (Number(part.stock_qty) < qty) {
+      throw new BusinessError(
+        `Stok part "${part.name}" tidak cukup. Tersedia ${part.stock_qty} ${part.unit}, dibutuhkan ${qty}`,
+        StatusCode.BadRequest
+      )
+    }
+
+    const beforeQty = Number(part.stock_qty)
+    const afterQty = beforeQty - qty
+    await manager.update(PartEntity, part.id, { stock_qty: afterQty })
+    await manager.save(manager.create(StockMovementEntity, {
+      company_id: companyId,
+      part_id: part.id,
+      movement_type: 'OUT',
+      qty,
+      before_qty: beforeQty,
+      after_qty: afterQty,
+      reason: 'service_order_used',
+      reference_type: 'service_order',
+      reference_id: orderId,
+      notes: `Dipakai untuk service order ${orderId}`
+    }))
+  }
+
+  private async restoreStock(companyId: string, orderId: string, partId: string, qty: number): Promise<void> {
+    await this.partRepo.manager.transaction((manager) =>
+      this.restoreStockTx(manager, companyId, orderId, partId, qty)
+    )
+  }
+
+  private async restoreStockTx(manager: any, companyId: string, orderId: string, partId: string, qty: number): Promise<void> {
+    const part = await manager.findOne(PartEntity, { where: { id: partId, company_id: companyId } })
+    if (!part) return
+
+    const beforeQty = Number(part.stock_qty)
+    const afterQty = beforeQty + qty
+    await manager.update(PartEntity, part.id, { stock_qty: afterQty })
+    await manager.save(manager.create(StockMovementEntity, {
+      company_id: companyId,
+      part_id: part.id,
+      movement_type: 'IN',
+      qty,
+      before_qty: beforeQty,
+      after_qty: afterQty,
+      reason: 'return',
+      reference_type: 'service_order',
+      reference_id: orderId,
+      notes: `Pengembalian stok dari service order ${orderId}`
+    }))
   }
 }
