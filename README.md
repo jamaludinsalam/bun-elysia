@@ -775,16 +775,36 @@ Untuk production gunakan migration.
 
 # Running Development
 
-Jalankan:
+## Seed Database (Data Demo)
+
+Sebelum pertama kali menjalankan backend, isi database dengan data demo via seeder:
+
+```bash
+bun run seed
+```
+
+Seeder bersifat **idempotent** (aman dijalankan berulang kali). Yang di-seed:
+
+* Superadmin global + assign role
+* 6 role (superadmin, pimpinan anak perusahaan, supervisor, mekanik, SA) + 40 permission + mapping role → permission
+* Holding `PT Bima Empire`, 2 anak perusahaan (Bengkel & Tambang)
+* 5 job position untuk PT Bengkel Mobil Sejahtera
+* 3 user demo + data employee
+* Data master bengkel (customer, vehicle, job standard, stock part)
+
+## Akun Demo
+
+| Role       | Email                    | Password    |
+| ---------- | ------------------------ | ----------- |
+| superadmin | `superadmin@gmail.com`   | `P@55w0rd`  |
+| pimpinan   | `agus@gmail.com`         | `password123` |
+| SA         | `sa@gmail.com`           | `password123` |
+| mekanik    | `mekanik@gmail.com`      | `password123` |
+
+Jalankan development server:
 
 ```bash
 bun run start:dev
-```
-
-Application akan berjalan menggunakan Bun watch mode.
-
-```text
-NODE_ENV=development
 ```
 
 ---
@@ -996,7 +1016,8 @@ postman/elysia-backend-collection.json
 Akun demo:
 
 ```text
-superadmin : superduper@gmail.com / Pr09r@m3r_m1512!
+superadmin : superadmin@gmail.com / P@55w0rd
+pimpinan   : agus@gmail.com / password123
 SA         : sa@gmail.com / password123
 mekanik    : mekanik@gmail.com / password123
 ```
@@ -1257,6 +1278,7 @@ Sebelum production deployment, pastikan:
 | Command              | Description                          |
 | -------------------- | ------------------------------------ |
 | `bun install`        | Install dependencies                 |
+| `bun run seed`       | Seed data demo (idempotent)          |
 | `bun run start:dev`  | Development server dengan watch mode |
 | `bun run build`      | Build application                    |
 | `bun run start:prod` | Run production build                 |

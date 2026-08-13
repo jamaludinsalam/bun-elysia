@@ -6,7 +6,8 @@
     "build": "NODE_ENV=production bun build --minify-whitespace --minify-syntax --target=bun --outfile ./dist/index.js src/index.ts",
     "build:bin": "NODE_ENV=production bun build --compile --compile-autoload-package-json --external pg --external typeorm --external logixlysia --external logestic --minify-whitespace --minify-syntax --target bun --outfile server src/index.ts",
     "start:dev": "NODE_ENV=development bun run --watch src/index.ts",
-    "start:prod": "NODE_ENV=production bun ./dist/index.js"
+    "start:prod": "NODE_ENV=production bun ./dist/index.js",
+    "seed": "NODE_ENV=development bun run scripts/seed.ts"
   },
   "dependencies": {
     "@elysia/bearer": "^1.4.4",
