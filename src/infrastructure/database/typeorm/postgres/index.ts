@@ -24,6 +24,9 @@ import { ServiceOrderItemEntity } from '../../../../modules/bengkel/service-orde
 import { ChecklistItemEntity } from '../../../../modules/bengkel/service-order/entities/checklist-item.entity'
 import { FileUploadEntity } from '../../../../modules/file-upload/entities/file-upload.entity'
 import { InvoiceSupplierEntity } from '../../../../modules/purchasing/invoice-supplier/entities/invoice-supplier.entity'
+import { JobStandardEntity } from '../../../../modules/bengkel/job-standard/entities/job-standard.entity'
+import { PartEntity } from '../../../../modules/bengkel/stock-part/entities/part.entity'
+import { StockMovementEntity } from '../../../../modules/bengkel/stock-part/entities/stock-movement.entity'
 
 const dataSource = new DataSource({
   type: 'postgres',
@@ -60,6 +63,10 @@ const dataSource = new DataSource({
     FileUploadEntity,
 
     InvoiceSupplierEntity,
+
+    JobStandardEntity,
+    PartEntity,
+    StockMovementEntity,
 
     // path.join(__dirname, '../../../../modules/**/entities/*.entity.{ts,js}')
   ],

@@ -38,7 +38,8 @@ export const authController = new Elysia()
       email: t.String({ format: 'email' }),
       password: t.String({ minLength: 8 }),
       phone: t.Optional(t.String({ minLength: 10 }))
-    })
+    }),
+    detail: { security: [] }
   })
 
   .post('/login', async ({ body, set, request }) => {
@@ -53,7 +54,8 @@ export const authController = new Elysia()
     body: t.Object({
       email: t.String({ format: 'email' }),
       password: t.String()
-    })
+    }),
+    detail: { security: [] }
   })
 
   // POST /auth/logout
@@ -67,7 +69,8 @@ export const authController = new Elysia()
   }, {
     body: t.Object({
       refreshToken: t.String()
-    })
+    }),
+    detail: { security: [] }
   })
 
   // POST /auth/refresh (update)
@@ -79,5 +82,6 @@ export const authController = new Elysia()
   }, {
     body: t.Object({
       refreshToken: t.String()
-    })
+    }),
+    detail: { security: [] }
   })

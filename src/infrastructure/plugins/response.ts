@@ -46,6 +46,11 @@ export const responsePlugin = () => (app: Elysia) =>
         return responseValue
       }
 
+      // Jangan bungkus dokumen OpenAPI (spek Swagger) — biarkan serialisasi default
+      if (responseValue && typeof responseValue === 'object' && 'openapi' in responseValue) {
+        return undefined
+      }
+
       if (
         responseValue && 
         typeof responseValue === 'object' && 

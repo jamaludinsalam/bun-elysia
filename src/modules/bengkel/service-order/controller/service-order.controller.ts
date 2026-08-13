@@ -3,7 +3,7 @@ import { Elysia, t } from 'elysia'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import { ServiceOrderService } from '../service/service-order.service'
 import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
-import { BENGKEL_ROLES, SA_ORDER_ROLES, WORKSHOP_ROLES } from '../../../../infrastructure/plugins/auth'
+import { BENGKEL_ROLES, SA_ORDER_ROLES, WORKSHOP_ROLES, FINANCE_ROLES } from '../../../../infrastructure/plugins/auth'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
 export const serviceOrderController = new Elysia()
@@ -256,6 +256,56 @@ export const serviceOrderController = new Elysia()
     guardRole(user, SA_ORDER_ROLES)
 
     const order = await serviceOrderService.closeOrder(user.company_id, params.id)
+    if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    return { data: order }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    })
+  })
+
+  // POST /bengkel/service-orders/:id/payment (SA — terima pembayaran)
+  .post('/:id/payment', async ({ params, body, serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    guardRole(user, SA_ORDER_ROLES)
+
+    const order = await serviceOrderService.receivePayment(user.company_id, params.id, body)
+    if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    return { data: order }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    }),
+    body: t.Object({
+      amount: t.Number({ minimum: 1 }),
+      method: t.Union([t.Literal('CASH'), t.Literal('EDC'), t.Literal('QRIS'), t.Literal('TRANSFER')]),
+      reference: t.Optional(t.String())
+    })
+  })
+
+  // POST /bengkel/service-orders/:id/handover (SA — setoran ke Finance)
+  .post('/:id/handover', async ({ params, serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    guardRole(user, SA_ORDER_ROLES)
+
+    const order = await serviceOrderService.handoverToFinance(user.company_id, params.id)
+    if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
+    return { data: order }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    })
+  })
+
+  // POST /bengkel/service-orders/:id/reconcile (Finance — rekonsiliasi kas)
+  .post('/:id/reconcile', async ({ params, serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    guardRole(user, FINANCE_ROLES)
+
+    const order = await serviceOrderService.reconcile(user.company_id, params.id, user.id)
     if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
     return { data: order }
   }, {

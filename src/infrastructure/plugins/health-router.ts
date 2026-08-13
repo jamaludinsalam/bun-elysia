@@ -34,6 +34,8 @@ export const healthRouter = new Elysia({ prefix: '/health' })
             // "SYSTEM_UNHEALTHY"
         )
         }
+    }, {
+        detail: { security: [] }
     })
 
     // API /string
@@ -41,5 +43,7 @@ export const healthRouter = new Elysia({ prefix: '/health' })
         return {
             app: context.ip,
         }
+    }, {
+        detail: { security: [] }
     })
 

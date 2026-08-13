@@ -57,6 +57,30 @@ export class ServiceOrderEntity {
   @Column({ type: 'varchar', length: 30, default: 'UNPAID' })
   payment_status: string
 
+  // ─── Pembayaran (Fase 3: Payment Flow) ───
+  @Column({ type: 'numeric', precision: 12, scale: 2, default: 0 })
+  paid_amount: string | number
+
+  // CASH | EDC | QRIS | TRANSFER
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  payment_method: string
+
+  // No referensi transaksi (no EDC/QRIS/transfer)
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  payment_reference: string
+
+  @Column({ type: 'timestamp', nullable: true })
+  payment_received_at: Date
+
+  @Column({ type: 'timestamp', nullable: true })
+  handover_at: Date
+
+  @Column({ type: 'uuid', nullable: true })
+  reconciled_by: string
+
+  @Column({ type: 'timestamp', nullable: true })
+  reconciled_at: Date
+
   // ─── Estimasi & Biaya ───
   @Column({ type: 'numeric', precision: 12, scale: 2, default: 0 })
   estimated_total: string | number

@@ -372,6 +372,84 @@ export class ServiceOrderService {
     return this.findById(companyId, orderId)
   }
 
+  // ─── Payment Flow (SA terima → Finance rekonsiliasi) ───
+  async receivePayment(
+    companyId: string,
+    orderId: string,
+    dto: { amount: number; method: string; reference?: string }
+  ): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (!['DONE', 'CLOSED'].includes(order.order_status)) {
+      throw new BusinessError('Pembayaran hanya bisa diterima setelah pekerjaan selesai (DONE/CLOSED)', StatusCode.BadRequest)
+    }
+    if (order.payment_status === 'RECONCILED') {
+      throw new BusinessError('Order sudah direkonsiliasi, tidak bisa menerima pembayaran lagi', StatusCode.BadRequest)
+    }
+    if (order.payment_status === 'PENDING_RECONCILIATION') {
+      throw new BusinessError('Order sedang menunggu rekonsiliasi finance', StatusCode.BadRequest)
+    }
+    if (order.payment_status === 'PAID') {
+      throw new BusinessError('Order sudah lunas', StatusCode.BadRequest)
+    }
+    if (!dto.amount || dto.amount <= 0) {
+      throw new BusinessError('Nominal pembayaran harus lebih dari 0', StatusCode.BadRequest)
+    }
+
+    const total = Number(order.estimated_total || 0)
+    const paid = Number(order.paid_amount || 0) + dto.amount
+    const isPaid = paid >= total && total > 0
+
+    await this.orderRepo.update(orderId, {
+      paid_amount: isPaid ? total : paid,
+      payment_method: dto.method,
+      payment_reference: dto.reference,
+      payment_received_at: new Date(),
+      payment_status: isPaid ? 'PAID' : 'PARTIAL'
+    })
+    return this.findById(companyId, orderId)
+  }
+
+  // SA menyerahkan setoran harian ke Finance
+  async handoverToFinance(companyId: string, orderId: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (order.payment_status === 'UNPAID') {
+      throw new BusinessError('Belum ada pembayaran yang bisa diserahkan', StatusCode.BadRequest)
+    }
+    if (order.payment_status === 'PENDING_RECONCILIATION') {
+      throw new BusinessError('Order sudah diserahkan & menunggu rekonsiliasi', StatusCode.BadRequest)
+    }
+    if (order.payment_status === 'RECONCILED') {
+      throw new BusinessError('Order sudah direkonsiliasi', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(orderId, {
+      payment_status: 'PENDING_RECONCILIATION',
+      handover_at: new Date()
+    })
+    return this.findById(companyId, orderId)
+  }
+
+  // Finance mencocokkan sistem vs fisik, lalu mengunci status
+  async reconcile(companyId: string, orderId: string, reconciledBy?: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (order.payment_status !== 'PENDING_RECONCILIATION') {
+      throw new BusinessError('Order harus berstatus PENDING_RECONCILIATION untuk direkonsiliasi', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(orderId, {
+      payment_status: 'RECONCILED',
+      reconciled_by: reconciledBy,
+      reconciled_at: new Date()
+    })
+    return this.findById(companyId, orderId)
+  }
+
   async cancel(companyId: string, orderId: string, reason: string): Promise<ServiceOrderEntity | null> {
     const order = await this.getOrder(companyId, orderId)
     if (!order) return null
