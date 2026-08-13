@@ -982,6 +982,11 @@ Contoh role bengkel:
 | `finance` / `kasir`       | own    | Rekonsiliasi kas, eksekusi transfer supplier                    |
 | `packman`                 | own    | Stok part, purchase request, data & harga supplier              |
 
+## Cek Role & Permission User
+
+- `GET /identity/auth/me` — **cek sendiri** (login token aktif). Mengembalikan id, email, company_id, role, scope, daftar `roles[]` (dengan is_primary + company) dan `permissions[]` yang ter-agregat & deduplikasi dari semua role user (resource, action, scope).
+- `GET /authorization/roles/users/:userId/access` — **cek user lain** (HOLDING / superadmin). Ringkasan akses lengkap role + permission.
+
 ---
 
 # File Upload Flow (Presigned URL)

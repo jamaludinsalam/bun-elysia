@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "9f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
     "name": "Elysia Backend - ERP Bengkel (SIGMA) - Full API",
-    "description": "COLLECTION LENGKAP — Backend ERP Bengkel (SIGMA)\nStack: Bun + ElysiaJS + TypeORM + PostgreSQL (modular monolith)\n\n============================================================\n1) BASE URL\n   Variabel {{URL}} = http://localhost:3002/\n   Ganti nilai {{URL}} jika server di host/port lain.\n\n2) AUTENTIKASI & GUARD\n   - Register akun dulu (folder 01 Auth), lalu Login.\n   - Login otomatis menyimpan accessToken & refreshToken ke variabel collection.\n   - Semua endpoint protected memakai header: Authorization: Bearer {{accessToken}}\n   - Aturan role & scope (dari level role di DB):\n       superadmin (lvl 10)          -> scope holding\n       pimpinan_anak_perusahaan(5)  -> scope company\n       service_advisor_supervisor / mekanik_supervisor (4) -> scope unit\n       service_advisor / mekanik (3)-> scope own\n   - Tingkat akses tiap endpoint dicantumkan di description request:\n       PUBLIC   = tanpa token\n       HOLDING  = hanya superadmin\n       COMPANY  = superadmin + pimpinan_anak_perusahaan\n       BENGKEL  = semua role bengkel (harus punya company_id)\n       SA       = superadmin, pimpinan, service_advisor_supervisor, service_advisor\n       WORKSHOP = semua role bengkel\n\n3) FORMAT RESPONSE\n   { \"success\": bool, \"data\": ..., \"error\": { message, details } | null }\n   CATATAN: response plugin membungkus hasil handler sekali lagi, jadi payload\n   terletak di data.data. Contoh login -> data.data.accessToken.\n   Semua test script di collection sudah menangani bentuk nested & flat sekaligus.\n\n4) FLOW SETUP APLIKASI (urutan wajib)\n   1)  POST /identity/auth/register            -> buat user akun\n   2)  POST /identity/auth/login               -> simpan token\n   3)  POST /organization/holdings             -> buat holding (superadmin)\n   4)  POST /organization/companies            -> buat company bengkel (superadmin)\n   5)  POST /organization/job-positions        -> buat jabatan SA/Mekanik (superadmin)\n   6)  POST /authorization/roles               -> buat role company-scoped (superadmin)\n   7)  POST /authorization/roles/assign        -> assign role ke user (superadmin)\n   8)  POST /identity/employees                -> buat data karyawan (superadmin)\n   9)  POST /identity/auth/login ULANG         -> JWT baru berisi company_id & scope\n   10) Lanjut folder Bengkel: Customer -> Vehicle -> Service Order\n\n5) ALUR SERVICE ORDER\n   DRAFT -> CHECKLIST -> ESTIMATED -> APPROVED -> IN_PROGRESS\n   -> (7a start-work) -> DONE -> (7c close) -> CLOSED  |  CANCELLED (dengan alasan)\n   - start-work & complete: WORKSHOP (mekanik/SA), set clock_in/out, hitung actual_minutes & efficiency\n   - close: SA (administrasi penutupan)\n   ALUR PAYMENT\n   UNPAID -> (8a payment) -> PARTIAL/PAID -> (8b handover) -> PENDING_RECONCILIATION\n   -> (8c reconcile) -> RECONCILED\n   - payment & handover: SA; reconcile: FINANCE (superadmin/pimpinan/finance/kasir)\n\n6) AKUN DEMO (sudah di-seed via scripts/seed-demo-users.ts)\n   - superadmin : superduper@gmail.com / Pr09r@m3r_m1512!\n   - Service Advisor : sa@gmail.com / password123\n   - Mekanik : mekanik@gmail.com / password123",
+    "description": "COLLECTION LENGKAP — Backend ERP Bengkel (SIGMA)\nStack: Bun + ElysiaJS + TypeORM + PostgreSQL (modular monolith)\n\n============================================================\n1) BASE URL\n   Variabel {{URL}} = http://localhost:3002/\n   Ganti nilai {{URL}} jika server di host/port lain.\n\n2) AUTENTIKASI & GUARD\n   - Register akun dulu (folder 01 Auth), lalu Login.\n   - Login otomatis menyimpan accessToken & refreshToken ke variabel collection.\n   - Semua endpoint protected memakai header: Authorization: Bearer {{accessToken}}\n   - Aturan role & scope (dari level role di DB):\n       superadmin (lvl 10)          -> scope holding\n       pimpinan_anak_perusahaan(5)  -> scope company\n       service_advisor_supervisor / mekanik_supervisor (4) -> scope unit\n       service_advisor / mekanik (3)-> scope own\n   - Tingkat akses tiap endpoint dicantumkan di description request:\n       PUBLIC   = tanpa token\n       HOLDING  = hanya superadmin\n       COMPANY  = superadmin + pimpinan_anak_perusahaan\n       BENGKEL  = semua role bengkel (harus punya company_id)\n       SA       = superadmin, pimpinan, service_advisor_supervisor, service_advisor\n       WORKSHOP = semua role bengkel\n\n3) FORMAT RESPONSE\n   { \"success\": bool, \"data\": ..., \"error\": { message, details } | null }\n   CATATAN: response plugin membungkus hasil handler sekali lagi, jadi payload\n   terletak di data.data. Contoh login -> data.data.accessToken.\n   Semua test script di collection sudah menangani bentuk nested & flat sekaligus.\n\n4) FLOW SETUP APLIKASI (urutan wajib)\n   1)  POST /identity/auth/register            -> buat user akun\n   2)  POST /identity/auth/login               -> simpan token\n   3)  POST /organization/holdings             -> buat holding (superadmin)\n   4)  POST /organization/companies            -> buat company bengkel (superadmin)\n   5)  POST /organization/job-positions        -> buat jabatan SA/Mekanik (superadmin)\n   6)  POST /authorization/roles               -> buat role company-scoped (superadmin)\n   7)  POST /authorization/roles/assign        -> assign role ke user (superadmin)\n   8)  POST /identity/employees                -> buat data karyawan (superadmin)\n   9)  POST /identity/auth/login ULANG         -> JWT baru berisi company_id & scope\n   10) Lanjut folder Bengkel: Customer -> Vehicle -> Service Order\n\n5) ALUR SERVICE ORDER\n   DRAFT -> CHECKLIST -> ESTIMATED -> APPROVED -> IN_PROGRESS\n   -> (7a start-work) -> DONE -> (7c close) -> CLOSED  |  CANCELLED (dengan alasan)\n   - start-work & complete: WORKSHOP (mekanik/SA), set clock_in/out, hitung actual_minutes & efficiency\n   - close: SA (administrasi penutupan)\n   ALUR PAYMENT\n   UNPAID -> (8a payment) -> PARTIAL/PAID -> (8b handover) -> PENDING_RECONCILIATION\n   -> (8c reconcile) -> RECONCILED\n   - payment & handover: SA; reconcile: FINANCE (superadmin/pimpinan/finance/kasir)\n\n6) AKUN DEMO (di-seed via scripts/seed.ts)\n   - superadmin : superadmin@gmail.com / P@55w0rd\n   - Pimpinan   : agus@gmail.com / password123\n   - Service Advisor : sa@gmail.com / password123\n   - Mekanik    : mekanik@gmail.com / password123\n   - Packman    : packman@gmail.com / password123",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -262,6 +262,31 @@
               "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             },
             "description": "Tujuan: menonaktifkan refresh token / mengakhiri sesi.\nAkses: PUBLIC (butuh refreshToken).\nBody: refreshToken ({{refreshToken}})."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Me (Role & Permission Saya)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/auth/me",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Tujuan: cek role & permission user yang sedang login.\nAkses: LOGIN (token aktif).\nResponse: id, email, company_id, role, scope, roles[] (dengan is_primary & company), permissions[] (resource, action, scope — ter-agregat & deduplikasi dari semua role).\nCocok untuk mengecek hak akses akun sendiri."
           },
           "response": []
         }
@@ -1370,6 +1395,33 @@
               ]
             },
             "description": "Tujuan: lihat semua role yang dimiliki user.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get User Access (Role + Permission)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}authorization/roles/users/{{userId}}/access",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "authorization",
+                "roles",
+                "users",
+                "{{userId}}",
+                "access"
+              ]
+            },
+            "description": "Tujuan: ringkasan akses user lain — semua role (dengan scope & company) + permission ter-agregat (resource.action + scope, deduplikasi).\nAkses: HOLDING (superadmin)."
           },
           "response": []
         },

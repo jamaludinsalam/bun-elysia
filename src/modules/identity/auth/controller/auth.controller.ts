@@ -1,12 +1,34 @@
 // src/modules/identity/auth/controller/auth.controller.ts
 import { Elysia, t } from 'elysia'
 import { AuthService } from '../service/auth.service'
+import { RoleService } from '../../../authorization/role/service/role.service'
+import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import getClientInfo from '../../../../infrastructure/plugins/get-client-info'
+import { guardAuth } from '../../../../infrastructure/plugins/auth.guard'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
 const authService = new AuthService()
+const roleService = new RoleService(dataSource)
 
 export const authController = new Elysia()
+
+  // GET /identity/auth/me — role & permission user yang sedang login
+  .get('/me', async ({ ...ctx }) => {
+    const user = await guardAuth(ctx)
+
+    const access = await roleService.getUserAccess(user.id)
+    return {
+      data: {
+        id: user.id,
+        email: user.email,
+        company_id: user.company_id || null,
+        role: user.role,
+        scope: user.scope,
+        roles: access.roles,
+        permissions: access.permissions
+      }
+    }
+  })
 
   .post('/register', async ({ body, set }) => {
     const existing = await authService.findUserByEmail(body.email)

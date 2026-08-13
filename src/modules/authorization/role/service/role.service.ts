@@ -128,4 +128,78 @@ export class RoleService {
       
     })
   }
+
+  /**
+   * Ringkasan akses user: semua role + permission ter-agregat (deduplikasi).
+   * Dipakai endpoint "cek role & permission user".
+   */
+  async getUserAccess(userId: string): Promise<{
+    user_id: string
+    roles: {
+      id: string
+      name: string
+      display_name: string
+      level: number
+      scope: 'holding' | 'company' | 'unit' | 'own' | 'none'
+      is_primary: boolean
+      company_id: string | null
+      company_name: string | null
+    }[]
+    permissions: { resource: string; action: string; scope: string; description: string | null }[]
+  }> {
+    const assignments = await this.curRepo.find({
+      where: { user_id: userId },
+      relations: {
+        company: true,
+        role: {
+          role_permissions: {
+            permission: true
+          }
+        }
+      }
+    })
+
+    const roles = assignments.map((cur) => {
+      const level = Number(cur.role?.level ?? 0)
+      const scope: 'holding' | 'company' | 'unit' | 'own' | 'none' =
+        level >= 10 ? 'holding' : level >= 5 ? 'company' : level >= 4 ? 'unit' : level >= 1 ? 'own' : 'none'
+      return {
+        id: String(cur.role?.id ?? ''),
+        name: String(cur.role?.name ?? ''),
+        display_name: String(cur.role?.display_name ?? ''),
+        level,
+        scope,
+        is_primary: Boolean(cur.is_primary),
+        company_id: cur.company_id ? String(cur.company_id) : null,
+        company_name: cur.company?.name ? String(cur.company.name) : null
+      }
+    })
+
+    // Agregasi permission dari semua role, deduplikasi per resource+action+scope
+    const permMap = new Map<string, { resource: string; action: string; scope: string; description: string | null }>()
+    for (const cur of assignments) {
+      const rps = cur.role?.role_permissions ?? []
+      for (const rp of rps) {
+        const p = rp.permission
+        if (!p) continue
+        const key = `${p.resource}|${p.action}|${p.scope}`
+        if (!permMap.has(key)) {
+          permMap.set(key, {
+            resource: p.resource,
+            action: p.action,
+            scope: p.scope,
+            description: p.description ?? null
+          })
+        }
+      }
+    }
+
+    return {
+      user_id: userId,
+      roles,
+      permissions: Array.from(permMap.values()).sort((a, b) =>
+        a.resource.localeCompare(b.resource) || a.action.localeCompare(b.action)
+      )
+    }
+  }
 }

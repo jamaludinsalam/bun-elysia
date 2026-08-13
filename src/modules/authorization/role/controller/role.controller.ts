@@ -33,6 +33,20 @@ export const roleController = new Elysia({ prefix: '/roles'})
     })
   })
 
+  // GET /authorization/users/:userId/access — ringkasan role + permission user (superadmin)
+  .get('/users/:userId/access', async ({ params, roleService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
+    const access = await roleService.getUserAccess(params.userId)
+    return { data: access }
+  }, {
+    params: t.Object({
+      userId: t.String({ format: 'uuid' })
+    })
+  })
+
   // GET /authorization/roles/:id
   .get('/:id', async ({ params, roleService, ...ctx }) => {
     const user = await guardAuth(ctx)
