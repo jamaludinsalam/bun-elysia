@@ -2,29 +2,41 @@
 import { Elysia, t } from 'elysia'
 import { JobPositionService } from '../service/job-position.service'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
+import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
+import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
+import { HOLDING_ADMIN_ROLES } from '../../../../infrastructure/plugins/auth'
 
 export const jobPositionController = new Elysia()
   .decorate('jobPositionService', new JobPositionService(dataSource))
 
   // GET /organization/job-positions
-  .get('/', async ({ query, jobPositionService }) => {
+  .get('/', async ({ query, jobPositionService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const positions = await jobPositionService.findAll(query.company_id as string | undefined)
     return { data: positions }
   })
 
   // GET /organization/job-positions/hierarchy
-  .get('/hierarchy', async ({ query, jobPositionService }) => {
+  .get('/hierarchy', async ({ query, jobPositionService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const tree = await jobPositionService.findHierarchy(query.company_id as string | undefined)
     return { data: tree }
   })
 
   // GET /organization/job-positions/:id
-  .get('/:id', async ({ params, jobPositionService, set }) => {
+  .get('/:id', async ({ params, jobPositionService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const position = await jobPositionService.findById(params.id)
-    if (!position) {
-      set.status = 404
-      return { error: 'Job position not found' }
-    }
+    if (!position) throw new BusinessError('Job position not found', StatusCode.NotFound)
     return { data: position }
   }, {
     params: t.Object({
@@ -33,12 +45,13 @@ export const jobPositionController = new Elysia()
   })
 
   // POST /organization/job-positions
-  .post('/', async ({ body, jobPositionService, set }) => {
+  .post('/', async ({ body, jobPositionService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const existing = await jobPositionService.findByCode(body.code)
-    if (existing) {
-      set.status = 409
-      return { error: 'Code already exists' }
-    }
+    if (existing) throw new BusinessError('Code already exists', StatusCode.Conflict)
 
     const position = await jobPositionService.create(body)
     set.status = 201
@@ -56,12 +69,13 @@ export const jobPositionController = new Elysia()
   })
 
   // PUT /organization/job-positions/:id
-  .put('/:id', async ({ params, body, jobPositionService, set }) => {
+  .put('/:id', async ({ params, body, jobPositionService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const position = await jobPositionService.update(params.id, body)
-    if (!position) {
-      set.status = 404
-      return { error: 'Job position not found' }
-    }
+    if (!position) throw new BusinessError('Job position not found', StatusCode.NotFound)
     return { data: position }
   }, {
     params: t.Object({
@@ -79,12 +93,13 @@ export const jobPositionController = new Elysia()
   })
 
   // DELETE /organization/job-positions/:id
-  .delete('/:id', async ({ params, jobPositionService, set }) => {
+  .delete('/:id', async ({ params, jobPositionService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const position = await jobPositionService.findById(params.id)
-    if (!position) {
-      set.status = 404
-      return { error: 'Job position not found' }
-    }
+    if (!position) throw new BusinessError('Job position not found', StatusCode.NotFound)
 
     await jobPositionService.remove(params.id)
     set.status = 204

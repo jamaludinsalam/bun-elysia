@@ -15,6 +15,9 @@ import { organizationModule } from "./modules/organization/organization.module";
 import { identityModule } from "./modules/identity/identity.module";
 import { authorizationModule } from "./modules/authorization/authorization.module";
 import { authPlugin } from "./infrastructure/plugins/auth.plugin";
+import serverTiming from "@elysia/server-timing";
+import { ip } from "elysia-ip";
+import { bengkelModule } from "./modules/bengkel/bengkel.module";
 
 
 const t0 = performance.now();
@@ -22,6 +25,15 @@ const APP_PORT = environment.appPort;
 const APP_MODE  = environment.env
 
 const app = new Elysia()
+            .use(ip({ headersFirst: true }))
+            .trace(async ({ onHandle }) => {
+                onHandle(({ begin, onStop }) => {
+                    onStop(({ end }) => {
+                        console.log('handle took', end - begin, 'ms')
+                    })
+                })
+            })
+            // .use(serverTiming())
             // Initilize Database
             .decorate('database',dataSource)
             // Load response plugin duluan agar decorator & onError aktif secara global
@@ -37,9 +49,11 @@ const app = new Elysia()
             .use(authorizationModule)
             .use(organizationModule)
             .use(identityModule)
+            .use(bengkelModule)
             // .use(userModule)
             // ==================================================
             .listen(APP_PORT);
+
 
 const elapsed = performance.now() - t0;  
 // @ts-ignore      

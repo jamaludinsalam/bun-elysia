@@ -11,8 +11,11 @@
   "dependencies": {
     "@elysia/bearer": "^1.4.4",
     "@elysia/jwt": "^1.4.2",
+    "@elysia/server-timing": "^1.4.1",
     "crypto": "^1.0.1",
     "elysia": "latest",
+    "elysia-fault": "^1.0.7",
+    "elysia-ip": "^2.0.0",
     "jose": "^6.2.8",
     "logestic": "^1.2.4",
     "logixlysia": "^6.6.1",

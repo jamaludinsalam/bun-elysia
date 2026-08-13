@@ -1,7 +1,27 @@
 // src/modules/identity/employee/service/employee.service.ts
-import { Repository, DataSource } from 'typeorm'
+import { Repository, DataSource, DeepPartial } from 'typeorm'
 import { EmployeeEntity } from '../entities/employee.entity'
 import { EmployeePositionHistoryEntity } from '../entities/employee-position-history.entity'
+import { FieldEncryptionService } from '../../../../infrastructure/encryption/field-encryption.service'
+import { environment } from '../../../../config/environtment.constant'
+import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
+import { UserEntity } from '../../user/entities/user.entity'
+
+export interface CreateEmployeeDto {
+  user_id: string
+  full_name: string
+  nik: string
+  npwp?: string
+  bpjs_kesehatan?: string
+  bpjs_ketenagakerjaan?: string
+  bank_name?: string
+  bank_account_no?: string
+  bank_account_holder?: string
+  job_position_id?: string
+  job_title?: string
+  hire_date: Date
+  resignation_date?: Date
+}
 
 export interface UpdateJobPositionDto {
   job_position_id: string
@@ -12,10 +32,25 @@ export interface UpdateJobPositionDto {
 export class EmployeeService {
   private repo: Repository<EmployeeEntity>
   private historyRepo: Repository<EmployeePositionHistoryEntity>
+  private userRepo: Repository<UserEntity>
+  private crypto: FieldEncryptionService
 
   constructor(dataSource: DataSource) {
     this.repo = dataSource.getRepository(EmployeeEntity)
     this.historyRepo = dataSource.getRepository(EmployeePositionHistoryEntity)
+    this.userRepo = dataSource.getRepository(UserEntity)
+    this.crypto = new FieldEncryptionService(environment.fieldEncryptionKey!)
+  }
+
+  async findAll(): Promise<EmployeeEntity[] | []> {
+    return await this.repo.find({
+      relations: {
+        job_position: true,
+        position_histories: {
+            job_position: true
+        },
+      }
+    })
   }
 
   async findById(id: string): Promise<EmployeeEntity | null> {
@@ -28,6 +63,50 @@ export class EmployeeService {
         },
       }
     })
+  }
+
+  // ─── CREATE EMPLOYEE ───
+  async create(dto: CreateEmployeeDto): Promise<EmployeeEntity> {
+    const user = await this.userRepo.findOne({ where: { id: dto.user_id } })
+    if (!user) {
+      throw new BusinessError('User tidak ditemukan', StatusCode.NotFound)
+    }
+
+    const data: DeepPartial<EmployeeEntity> = {
+      user_id: dto.user_id,
+      full_name: dto.full_name,
+      nik_encrypted: this.crypto.serialize(this.crypto.encrypt(dto.nik)),
+      ...(dto.npwp ? { npwp_encrypted: this.crypto.serialize(this.crypto.encrypt(dto.npwp)) } : {}),
+      ...(dto.bpjs_kesehatan ? { bpjs_kesehatan_encrypted: this.crypto.serialize(this.crypto.encrypt(dto.bpjs_kesehatan)) } : {}),
+      ...(dto.bpjs_ketenagakerjaan ? { bpjs_ketenagakerjaan_encrypted: this.crypto.serialize(this.crypto.encrypt(dto.bpjs_ketenagakerjaan)) } : {}),
+      bank_name: dto.bank_name,
+      ...(dto.bank_account_no ? { bank_account_no_encrypted: this.crypto.serialize(this.crypto.encrypt(dto.bank_account_no)) } : {}),
+      bank_account_holder: dto.bank_account_holder,
+      job_position_id: dto.job_position_id,
+      job_title: dto.job_title,
+      hire_date: dto.hire_date,
+      resignation_date: dto.resignation_date,
+      is_active: true
+    }
+
+    const employee = this.repo.create(data)
+
+    const saved = await this.repo.save(employee)
+
+    if (dto.job_position_id) {
+      await this.historyRepo.save({
+        employee_id: saved.id,
+        job_position_id: dto.job_position_id,
+        started_at: dto.hire_date,
+        reason: 'new_hire'
+      })
+    }
+
+    const result = await this.findById(saved.id)
+    if (!result) {
+      throw new BusinessError('Gagal memuat employee setelah disimpan', StatusCode.InternalServerError)
+    }
+    return result
   }
 
   // ─── NAik JABATAN ───

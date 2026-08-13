@@ -54,6 +54,12 @@ export class EmployeeEntity {
   @OneToMany(() => 'EmployeePositionHistoryEntity' as any, 'employee')
   position_histories: any[]
 
+  @OneToMany(() => 'ServiceOrderEntity' as any, 'sa_employee')
+  sa_orders: any[]
+
+  @OneToMany(() => 'ServiceOrderEntity' as any, 'mechanic')
+  mechanic_orders: any[]
+
   // ─── Data Pekerjaan ───
   @Column({ type: 'varchar', length: 50, nullable: true })
   job_title: string

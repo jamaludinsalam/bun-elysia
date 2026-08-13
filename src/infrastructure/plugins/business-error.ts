@@ -1,4 +1,4 @@
-// src/infrastructure/errors/business.error.ts
+// src/infrastructure/plugins/business-error.ts
 
 /**
  * Daftar lengkap HTTP Status Code Standard beserta pengertian kegunaannya.
@@ -22,8 +22,17 @@ export const StatusCode = {
   /** 405 Method Not Allowed: HTTP Method (GET/POST/PUT) tidak diizinkan untuk route ini */
   MethodNotAllowed: 405,
 
+  /** 408 Request Timeout: Server kehabisan waktu menunggu request dari client */
+  RequestTimeout: 408,
+
   /** 409 Conflict: Bentrokan data di DB (misal: email yang didaftarkan sudah dipakai) */
   Conflict: 409,
+
+  /** 413 Payload Too Large: Request body melebihi batas ukuran yang diizinkan server */
+  PayloadTooLarge: 413,
+
+  /** 415 Unsupported Media Type: Format body tidak didukung (misal kirim XML padahal JSON) */
+  UnsupportedMediaType: 415,
 
   /** 422 Unprocessable Entity: Sintaks benar tapi melanggar aturan/syarat bisnis aplikasi */
   UnprocessableEntity: 422,
@@ -33,6 +42,18 @@ export const StatusCode = {
 
   /** 500 Internal Server Error: Terjadi crash/error fatal pada sistem server */
   InternalServerError: 500,
+
+  /** 501 Not Implemented: Fitur/endpoint belum diimplementasikan server */
+  NotImplemented: 501,
+
+  /** 502 Bad Gateway: Server menerima respons tidak valid dari upstream server */
+  BadGateway: 502,
+
+  /** 503 Service Unavailable: Server sedang sibuk/maintenance, belum bisa melayani */
+  ServiceUnavailable: 503,
+
+  /** 504 Gateway Timeout: Server upstream tidak merespons tepat waktu */
+  GatewayTimeout: 504,
 } as const;
 
 // Mengonversi properti StatusCode menjadi tipe data untuk TypeScript

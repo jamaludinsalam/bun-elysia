@@ -1,22 +1,30 @@
-// src/modules/organization/company/controller/unit.controller.ts
+// src/modules/organization/unit/controller/unit.controller.ts
 import { Elysia, t } from 'elysia'
 import { UnitService } from '../service/unit.service'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
+import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
+import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
+import { COMPANY_ADMIN_ROLES } from '../../../../infrastructure/plugins/auth'
 
 export const unitController = new Elysia()
   .decorate('unitService', new UnitService(dataSource))
 
-  .get('/', async ({ query, unitService }) => {
+  .get('/', async ({ query, unitService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'company')
+    guardRole(user, COMPANY_ADMIN_ROLES)
+
     const units = await unitService.findAll(query.company_id as string | undefined)
     return { data: units }
   })
 
-  .get('/:id', async ({ params, unitService, set }) => {
+  .get('/:id', async ({ params, unitService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'company')
+    guardRole(user, COMPANY_ADMIN_ROLES)
+
     const unit = await unitService.findById(params.id)
-    if (!unit) {
-      set.status = 404
-      return { error: 'Unit not found' }
-    }
+    if (!unit) throw new BusinessError('Unit not found', StatusCode.NotFound)
     return { data: unit }
   }, {
     params: t.Object({
@@ -24,7 +32,11 @@ export const unitController = new Elysia()
     })
   })
 
-  .post('/', async ({ body, unitService, set }) => {
+  .post('/', async ({ body, unitService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'company')
+    guardRole(user, COMPANY_ADMIN_ROLES)
+
     const unit = await unitService.create(body)
     set.status = 201
     return { data: unit }
@@ -37,12 +49,13 @@ export const unitController = new Elysia()
     })
   })
 
-  .put('/:id', async ({ params, body, unitService, set }) => {
+  .put('/:id', async ({ params, body, unitService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'company')
+    guardRole(user, COMPANY_ADMIN_ROLES)
+
     const unit = await unitService.update(params.id, body)
-    if (!unit) {
-      set.status = 404
-      return { error: 'Unit not found' }
-    }
+    if (!unit) throw new BusinessError('Unit not found', StatusCode.NotFound)
     return { data: unit }
   }, {
     params: t.Object({
@@ -56,12 +69,13 @@ export const unitController = new Elysia()
     })
   })
 
-  .delete('/:id', async ({ params, unitService, set }) => {
+  .delete('/:id', async ({ params, unitService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'company')
+    guardRole(user, COMPANY_ADMIN_ROLES)
+
     const unit = await unitService.findById(params.id)
-    if (!unit) {
-      set.status = 404
-      return { error: 'Unit not found' }
-    }
+    if (!unit) throw new BusinessError('Unit not found', StatusCode.NotFound)
 
     await unitService.remove(params.id)
     set.status = 204

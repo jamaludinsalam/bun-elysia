@@ -1,22 +1,30 @@
-// src/modules/organization/company/controller/holding.controller.ts
+// src/modules/organization/holding/controller/holding.controller.ts
 import { Elysia, t } from 'elysia'
 import { HoldingService } from '../service/holding.service'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
+import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
+import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
+import { HOLDING_ADMIN_ROLES } from '../../../../infrastructure/plugins/auth'
 
 export const holdingController = new Elysia()
   .decorate('holdingService', new HoldingService(dataSource))
 
-  .get('/', async ({ holdingService }) => {
+  .get('/', async ({ holdingService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const holdings = await holdingService.findAll()
     return { data: holdings }
   })
 
-  .get('/:id', async ({ params, holdingService, set }) => {
+  .get('/:id', async ({ params, holdingService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const holding = await holdingService.findById(params.id)
-    if (!holding) {
-      set.status = 404
-      return { error: 'Holding not found' }
-    }
+    if (!holding) throw new BusinessError('Holding not found', StatusCode.NotFound)
     return { data: holding }
   }, {
     params: t.Object({
@@ -24,12 +32,13 @@ export const holdingController = new Elysia()
     })
   })
 
-  .post('/', async ({ body, holdingService, set }) => {
+  .post('/', async ({ body, holdingService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const existing = await holdingService.findByCode(body.code)
-    if (existing) {
-      set.status = 409
-      return { error: 'Holding code already exists' }
-    }
+    if (existing) throw new BusinessError('Holding code already exists', StatusCode.Conflict)
 
     const holding = await holdingService.create(body)
     set.status = 201
@@ -43,12 +52,13 @@ export const holdingController = new Elysia()
     })
   })
 
-  .put('/:id', async ({ params, body, holdingService, set }) => {
+  .put('/:id', async ({ params, body, holdingService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const holding = await holdingService.update(params.id, body)
-    if (!holding) {
-      set.status = 404
-      return { error: 'Holding not found' }
-    }
+    if (!holding) throw new BusinessError('Holding not found', StatusCode.NotFound)
     return { data: holding }
   }, {
     params: t.Object({
@@ -63,12 +73,13 @@ export const holdingController = new Elysia()
     })
   })
 
-  .delete('/:id', async ({ params, holdingService, set }) => {
+  .delete('/:id', async ({ params, holdingService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const holding = await holdingService.findById(params.id)
-    if (!holding) {
-      set.status = 404
-      return { error: 'Holding not found' }
-    }
+    if (!holding) throw new BusinessError('Holding not found', StatusCode.NotFound)
 
     await holdingService.remove(params.id)
     set.status = 204

@@ -2,6 +2,8 @@
 import { Elysia } from 'elysia'
 import { DataSource } from 'typeorm'
 import { BusinessError, StatusCode } from './business-error'
+import { Errors } from 'elysia-fault'
+// import { ip } from 'elysia-ip'
 
 export const healthRouter = new Elysia({ prefix: '/health' })
     // API /health
@@ -35,9 +37,9 @@ export const healthRouter = new Elysia({ prefix: '/health' })
     })
 
     // API /string
-    .get('/string', () => {
+    .get('/string', (context: any) => {
         return {
-            app: "OK"
+            app: context.ip,
         }
     })
 

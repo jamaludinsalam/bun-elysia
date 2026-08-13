@@ -6,14 +6,11 @@ import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/bu
 
 const authService = new AuthService()
 
-export const authController = new Elysia({ prefix: '/auth' })
+export const authController = new Elysia()
 
   .post('/register', async ({ body, set }) => {
     const existing = await authService.findUserByEmail(body.email)
-    if (existing) {
-      set.status = 400
-      return { error: 'Email already registered' }
-    }
+    if (existing) throw new BusinessError('Email already registered', StatusCode.BadRequest)
 
     const user = await authService.register(body.email, body.password, body.phone)
 
@@ -49,10 +46,7 @@ export const authController = new Elysia({ prefix: '/auth' })
 
     // console.log('set:', ctx)       // ← Debug
     const result = await authService.login(body.email, body.password, clientIp, userAgent)
-    if (!result) {
-      set.status = 401
-      return { error: 'Invalid credentials' }
-    }
+    if (!result) throw new BusinessError('Invalid credentials', StatusCode.Unauthorized)
 
     return { data: result }
   }, {
@@ -79,10 +73,7 @@ export const authController = new Elysia({ prefix: '/auth' })
   // POST /auth/refresh (update)
   .post('/refresh', async ({ body, set }) => {
     const tokens = await authService.refreshAccessToken(body.refreshToken)
-    if (!tokens) {
-      set.status = 401
-      return { success: false, error: { message: 'Invalid or expired refresh token' } }
-    }
+    if (!tokens) throw new BusinessError('Invalid or expired refresh token', StatusCode.Unauthorized)
 
     return { data: tokens }
   }, {

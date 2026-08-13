@@ -7,7 +7,7 @@ import { environment } from '../../config/environtment.constant'
 
 const accessSecret = new TextEncoder().encode(environment.jwt.accessSecret!)
 
-export async function guardAuth(ctx: Context): Promise<AuthContext['user']> {
+export async function guardAuth(ctx: Pick<Context, 'request'>): Promise<AuthContext['user']> {
   const authHeader = ctx.request.headers.get('authorization')
   if (!authHeader) throw new BusinessError('Unauthorized: token not found', StatusCode.Unauthorized)
     

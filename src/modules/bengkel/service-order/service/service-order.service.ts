@@ -1,0 +1,351 @@
+// src/modules/bengkel/service-order/service/service-order.service.ts
+import { Repository, DataSource, Like, DeepPartial } from 'typeorm'
+import { ServiceOrderEntity } from '../entities/service-order.entity'
+import { ServiceOrderItemEntity } from '../entities/service-order-item.entity'
+import { ChecklistItemEntity } from '../entities/checklist-item.entity'
+import { CustomerEntity } from '../../customer/entities/customer.entity'
+import { VehicleEntity } from '../../vehicle/entities/vehicle.entity'
+import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
+
+// Status yang masih boleh diedit item/checklist-nya (belum mulai dikerjakan)
+const EDITABLE_STATUSES = ['DRAFT', 'CHECKLIST', 'ESTIMATED', 'APPROVED']
+
+export interface CreateServiceOrderDto {
+  company_id: string
+  vehicle_id: string
+  customer_id: string
+  sa_employee_id?: string
+  mechanic_id?: string
+  complaint?: string
+  notes?: string
+}
+
+export interface UpdateServiceOrderDto {
+  vehicle_id?: string
+  customer_id?: string
+  sa_employee_id?: string
+  mechanic_id?: string
+  complaint?: string
+  notes?: string
+}
+
+export interface CreateChecklistItemDto {
+  label: string
+  result: 'OK' | 'NOT_OK' | 'NA'
+  notes?: string
+}
+
+export interface CreateServiceOrderItemDto {
+  item_type: 'service' | 'part'
+  description: string
+  qty?: number
+  unit_price?: number
+  standard_minutes?: number
+  notes?: string
+}
+
+export interface UpdateServiceOrderItemDto {
+  description?: string
+  qty?: number
+  unit_price?: number
+  standard_minutes?: number
+  notes?: string
+}
+
+export class ServiceOrderService {
+  private orderRepo: Repository<ServiceOrderEntity>
+  private itemRepo: Repository<ServiceOrderItemEntity>
+  private checklistRepo: Repository<ChecklistItemEntity>
+  private customerRepo: Repository<CustomerEntity>
+  private vehicleRepo: Repository<VehicleEntity>
+
+  constructor(dataSource: DataSource) {
+    this.orderRepo = dataSource.getRepository(ServiceOrderEntity)
+    this.itemRepo = dataSource.getRepository(ServiceOrderItemEntity)
+    this.checklistRepo = dataSource.getRepository(ChecklistItemEntity)
+    this.customerRepo = dataSource.getRepository(CustomerEntity)
+    this.vehicleRepo = dataSource.getRepository(VehicleEntity)
+  }
+
+  private async getOrder(companyId: string, id: string): Promise<ServiceOrderEntity | null> {
+    return this.orderRepo.findOne({ where: { id, company_id: companyId } })
+  }
+
+  // ─── Read ───
+  async findAll(companyId: string, status?: string): Promise<ServiceOrderEntity[]> {
+    const where: any = { company_id: companyId }
+    if (status) where.order_status = status
+
+    const orders = await this.orderRepo.find({
+      where,
+      relations: {
+        vehicle: true,
+        customer: true,
+        sa_employee: true,
+        mechanic: true
+      },
+      order: { created_at: 'DESC' }
+    })
+    orders.forEach((o) => (o.estimated_total = Number(o.estimated_total)))
+    return orders
+  }
+
+  async findById(companyId: string, id: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.orderRepo.findOne({
+      where: { id, company_id: companyId },
+      relations: {
+        vehicle: { customer: true },
+        customer: true,
+        sa_employee: true,
+        mechanic: true,
+        items: true,
+        checklist_items: true
+      }
+    })
+    if (order) order.estimated_total = Number(order.estimated_total)
+    return order
+  }
+
+  // ─── Create (Intake) ───
+  async create(dto: CreateServiceOrderDto): Promise<ServiceOrderEntity> {
+    const vehicle = await this.vehicleRepo.findOne({
+      where: { id: dto.vehicle_id, company_id: dto.company_id }
+    })
+    if (!vehicle) {
+      throw new BusinessError('Kendaraan tidak ditemukan atau bukan milik company ini', StatusCode.NotFound)
+    }
+
+    const customer = await this.customerRepo.findOne({
+      where: { id: dto.customer_id, company_id: dto.company_id }
+    })
+    if (!customer) {
+      throw new BusinessError('Customer tidak ditemukan atau bukan milik company ini', StatusCode.NotFound)
+    }
+
+    const data: DeepPartial<ServiceOrderEntity> = {
+      company_id: dto.company_id,
+      order_no: await this.generateOrderNo(dto.company_id),
+      vehicle_id: dto.vehicle_id,
+      customer_id: dto.customer_id,
+      sa_employee_id: dto.sa_employee_id,
+      mechanic_id: dto.mechanic_id,
+      complaint: dto.complaint,
+      notes: dto.notes,
+      order_status: 'DRAFT',
+      payment_status: 'UNPAID',
+      estimated_total: 0,
+      total_standard_minutes: 0
+    }
+
+    const order = this.orderRepo.create(data)
+    const saved = await this.orderRepo.save(order)
+
+    const result = await this.findById(dto.company_id, saved.id)
+    if (!result) {
+      throw new BusinessError('Gagal memuat order setelah disimpan', StatusCode.InternalServerError)
+    }
+    return result
+  }
+
+  // ─── Update (hanya DRAFT) ───
+  async update(companyId: string, id: string, dto: UpdateServiceOrderDto): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, id)
+    if (!order) return null
+
+    if (order.order_status !== 'DRAFT') {
+      throw new BusinessError('Order hanya bisa diubah saat status DRAFT', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(id, dto)
+    return this.findById(companyId, id)
+  }
+
+  // ─── Checklist ───
+  async addChecklist(
+    companyId: string,
+    orderId: string,
+    items: CreateChecklistItemDto[],
+    checkedBy?: string
+  ): Promise<ChecklistItemEntity[]> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) throw new BusinessError('Order tidak ditemukan', StatusCode.NotFound)
+    if (!EDITABLE_STATUSES.includes(order.order_status)) {
+      throw new BusinessError('Checklist tidak bisa diubah pada status saat ini', StatusCode.BadRequest)
+    }
+
+    const entities = items.map((i) =>
+      this.checklistRepo.create({
+        company_id: companyId,
+        service_order_id: orderId,
+        label: i.label,
+        result: i.result,
+        notes: i.notes,
+        checked_by: checkedBy
+      })
+    )
+
+    const saved = await this.checklistRepo.save(entities)
+
+    if (order.order_status === 'DRAFT') {
+      await this.orderRepo.update(orderId, { order_status: 'CHECKLIST' })
+    }
+
+    return saved
+  }
+
+  // ─── Items ───
+  async addItem(companyId: string, orderId: string, dto: CreateServiceOrderItemDto): Promise<ServiceOrderItemEntity> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) throw new BusinessError('Order tidak ditemukan', StatusCode.NotFound)
+    if (!EDITABLE_STATUSES.includes(order.order_status)) {
+      throw new BusinessError('Item tidak bisa ditambah setelah order dikerjakan', StatusCode.BadRequest)
+    }
+
+    const data: DeepPartial<ServiceOrderItemEntity> = {
+      company_id: companyId,
+      service_order_id: orderId,
+      item_type: dto.item_type,
+      description: dto.description,
+      qty: dto.qty ?? 1,
+      unit_price: dto.unit_price ?? 0,
+      subtotal: Number(dto.qty ?? 1) * Number(dto.unit_price ?? 0),
+      standard_minutes: dto.standard_minutes,
+      notes: dto.notes
+    }
+
+    const item = this.itemRepo.create(data)
+    const saved = await this.itemRepo.save(item)
+    await this.recomputeTotals(orderId)
+    return saved
+  }
+
+  async updateItem(
+    companyId: string,
+    orderId: string,
+    itemId: string,
+    dto: UpdateServiceOrderItemDto
+  ): Promise<ServiceOrderItemEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) throw new BusinessError('Order tidak ditemukan', StatusCode.NotFound)
+    if (!EDITABLE_STATUSES.includes(order.order_status)) {
+      throw new BusinessError('Item tidak bisa diubah setelah order dikerjakan', StatusCode.BadRequest)
+    }
+
+    const item = await this.itemRepo.findOne({ where: { id: itemId, service_order_id: orderId, company_id: companyId } })
+    if (!item) return null
+
+    await this.itemRepo.update(itemId, dto)
+
+    const updated = await this.itemRepo.findOne({ where: { id: itemId } })
+    if (updated) {
+      const subtotal = Number(updated.qty ?? 1) * Number(updated.unit_price ?? 0)
+      await this.itemRepo.update(itemId, { subtotal })
+    }
+
+    await this.recomputeTotals(orderId)
+    return this.itemRepo.findOne({ where: { id: itemId } })
+  }
+
+  async removeItem(companyId: string, orderId: string, itemId: string): Promise<boolean> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) throw new BusinessError('Order tidak ditemukan', StatusCode.NotFound)
+    if (!EDITABLE_STATUSES.includes(order.order_status)) {
+      throw new BusinessError('Item tidak bisa dihapus setelah order dikerjakan', StatusCode.BadRequest)
+    }
+
+    const item = await this.itemRepo.findOne({ where: { id: itemId, service_order_id: orderId, company_id: companyId } })
+    if (!item) return false
+
+    await this.itemRepo.delete(itemId)
+    await this.recomputeTotals(orderId)
+    return true
+  }
+
+  // ─── Transisi Status ───
+  async submitEstimate(companyId: string, orderId: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (!['DRAFT', 'CHECKLIST'].includes(order.order_status)) {
+      throw new BusinessError('Order harus berstatus DRAFT/CHECKLIST untuk submit estimasi', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(orderId, { order_status: 'ESTIMATED' })
+    return this.findById(companyId, orderId)
+  }
+
+  async approveEstimate(companyId: string, orderId: string, approvedBy?: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (order.order_status !== 'ESTIMATED') {
+      throw new BusinessError('Order harus berstatus ESTIMATED untuk di-approve', StatusCode.BadRequest)
+    }
+
+    // Self-approval diperbolehkan (audit trail), jika approver = SA pembuat order
+    const isSelfApproved = !approvedBy || !order.sa_employee_id || approvedBy === order.sa_employee_id
+
+    await this.orderRepo.update(orderId, {
+      order_status: 'APPROVED',
+      is_self_approved: isSelfApproved,
+      approved_by: approvedBy,
+      approved_at: new Date()
+    })
+    return this.findById(companyId, orderId)
+  }
+
+  async customerApprove(companyId: string, orderId: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (order.order_status !== 'APPROVED') {
+      throw new BusinessError('Order harus APPROVED sebelum konfirmasi customer', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(orderId, {
+      order_status: 'IN_PROGRESS',
+      customer_approved_at: new Date()
+    })
+    return this.findById(companyId, orderId)
+  }
+
+  async cancel(companyId: string, orderId: string, reason: string): Promise<ServiceOrderEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) return null
+
+    if (['DONE', 'CLOSED', 'CANCELLED'].includes(order.order_status)) {
+      throw new BusinessError('Order tidak bisa dibatalkan pada status saat ini', StatusCode.BadRequest)
+    }
+
+    await this.orderRepo.update(orderId, {
+      order_status: 'CANCELLED',
+      cancel_reason: reason
+    })
+    return this.findById(companyId, orderId)
+  }
+
+  // ─── Helper ───
+  private async generateOrderNo(companyId: string): Promise<string> {
+    const date = new Date()
+    const ymd = date.toISOString().slice(0, 10).replace(/-/g, '')
+    const prefix = `SO-${ymd}-`
+
+    const count = await this.orderRepo.count({
+      where: { company_id: companyId, order_no: Like(`${prefix}%`) }
+    })
+
+    return `${prefix}${String(count + 1).padStart(4, '0')}`
+  }
+
+  private async recomputeTotals(orderId: string): Promise<void> {
+    const items = await this.itemRepo.find({ where: { service_order_id: orderId } })
+
+    const total = items.reduce((sum, i) => sum + Number(i.subtotal), 0)
+    const standard = items.reduce((sum, i) => sum + (i.standard_minutes || 0), 0)
+
+    await this.orderRepo.update(orderId, {
+      estimated_total: total,
+      total_standard_minutes: standard
+    })
+  }
+}

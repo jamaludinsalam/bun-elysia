@@ -3,6 +3,7 @@ import { Elysia, t } from 'elysia'
 import { CompanyService } from '../service/company.service'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
+import { COMPANY_ADMIN_ROLES, HOLDING_ADMIN_ROLES } from '../../../../infrastructure/plugins/auth'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
 export const companyController = new Elysia()
@@ -10,11 +11,9 @@ export const companyController = new Elysia()
 
   // GET /organization/companies
   .get('/', async ({ companyService, ...ctx }) => {
-
-    const user = await guardAuth(ctx)  
+    const user = await guardAuth(ctx)
     guardScope(user, 'company')
-    guardRole
-    // console.log(user)
+    guardRole(user, COMPANY_ADMIN_ROLES)
 
     if (user.scope === 'holding') {
       const companies = await companyService.findAll()
@@ -27,17 +26,16 @@ export const companyController = new Elysia()
     }
 
     return { data: [] }
-  }, {
-    
   })
 
   // GET /organization/companies/:id
-  .get('/:id', async ({ params, companyService, set }) => {
+  .get('/:id', async ({ params, companyService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'company')
+    guardRole(user, COMPANY_ADMIN_ROLES)
+
     const company = await companyService.findById(params.id)
-    if (!company) {
-      set.status = 404
-      return { error: 'Company not found' }
-    }
+    if (!company) throw new BusinessError('Company not found', StatusCode.NotFound)
     return { data: company }
   }, {
     params: t.Object({
@@ -46,12 +44,13 @@ export const companyController = new Elysia()
   })
 
   // POST /organization/companies
-  .post('/', async ({ body, companyService, set }) => {
+  .post('/', async ({ body, companyService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const existing = await companyService.findByCode(body.code)
-    if (existing) {
-      set.status = 409
-      return { error: 'Company code already exists' }
-    }
+    if (existing) throw new BusinessError('Company code already exists', StatusCode.Conflict)
 
     const company = await companyService.create(body)
     set.status = 201
@@ -67,12 +66,13 @@ export const companyController = new Elysia()
   })
 
   // PUT /organization/companies/:id
-  .put('/:id', async ({ params, body, companyService, set }) => {
+  .put('/:id', async ({ params, body, companyService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const company = await companyService.update(params.id, body)
-    if (!company) {
-      set.status = 404
-      return { error: 'Company not found' }
-    }
+    if (!company) throw new BusinessError('Company not found', StatusCode.NotFound)
     return { data: company }
   }, {
     params: t.Object({
@@ -88,12 +88,13 @@ export const companyController = new Elysia()
   })
 
   // DELETE /organization/companies/:id
-  .delete('/:id', async ({ params, companyService, set }) => {
+  .delete('/:id', async ({ params, companyService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'holding')
+    guardRole(user, HOLDING_ADMIN_ROLES)
+
     const company = await companyService.findById(params.id)
-    if (!company) {
-      set.status = 404
-      return { error: 'Company not found' }
-    }
+    if (!company) throw new BusinessError('Company not found', StatusCode.NotFound)
 
     await companyService.remove(params.id)
     set.status = 204

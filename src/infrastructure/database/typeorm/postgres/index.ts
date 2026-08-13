@@ -17,6 +17,11 @@ import { RolePermissionEntity } from '../../../../modules/authorization/role/ent
 import { CompanyUserRoleEntity } from '../../../../modules/authorization/role/entities/company-user-role.entity'
 import { PermissionEntity } from '../../../../modules/authorization/role/entities/permission.entity'
 import { RefreshTokenEntity } from '../../../../modules/identity/auth/entities/refresh-token.entity'
+import { CustomerEntity } from '../../../../modules/bengkel/customer/entities/customer.entity'
+import { VehicleEntity } from '../../../../modules/bengkel/vehicle/entities/vehicle.entity'
+import { ServiceOrderEntity } from '../../../../modules/bengkel/service-order/entities/service-order.entity'
+import { ServiceOrderItemEntity } from '../../../../modules/bengkel/service-order/entities/service-order-item.entity'
+import { ChecklistItemEntity } from '../../../../modules/bengkel/service-order/entities/checklist-item.entity'
 
 const dataSource = new DataSource({
   type: 'postgres',
@@ -42,6 +47,13 @@ const dataSource = new DataSource({
     UnitEntity,
     HoldingEntity,
     JobPositionEntity,
+
+    CustomerEntity,
+    VehicleEntity,
+
+    ServiceOrderEntity,
+    ServiceOrderItemEntity,
+    ChecklistItemEntity,
 
     // path.join(__dirname, '../../../../modules/**/entities/*.entity.{ts,js}')
   ],
