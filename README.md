@@ -1,35 +1,39 @@
-# Bun Elysia Modular Monolith Backend
+# SIGMA ERP — Bengkel API (Bun + Elysia Modular Monolith)
 
-Backend starter menggunakan **Bun**, **ElysiaJS**, **TypeScript**, **TypeORM**, dan **PostgreSQL** dengan pendekatan **Modular Monolith Architecture**.
+Backend ERP Bengkel menggunakan **Bun**, **ElysiaJS**, **TypeScript**, **TypeORM**, **PostgreSQL**, dan **MinIO (Object Storage)** dengan pendekatan **Modular Monolith Architecture**.
 
-Project ini dirancang untuk menjadi fondasi backend yang:
+Project ini dirancang menjadi fondasi backend yang:
 
 * Modular dan terstruktur
 * Mudah dikembangkan oleh beberapa developer
 * Memiliki separation of concerns yang jelas
 * Siap dikembangkan dari monolith menjadi microservices apabila diperlukan
 * Menggunakan PostgreSQL sebagai database utama
-* Menggunakan TypeORM sebagai ORM
+* Menggunakan TypeORM sebagai ORM (migration-ready)
 * Menggunakan JWT untuk authentication
-* Memiliki RBAC untuk authorization
+* Memiliki RBAC + scope-based authorization
 * Memiliki infrastructure layer yang terpisah dari business module
+* Menggunakan MinIO (S3-compatible) untuk file upload via **presigned URL** (client → MinIO langsung)
 
 ---
 
 ## Tech Stack
 
-| Technology                                    | Purpose                              |
-| --------------------------------------------- | ------------------------------------ |
-| [Bun](https://bun.sh/)                        | JavaScript runtime & package manager |
-| [ElysiaJS](https://elysiajs.com/)             | Web framework                        |
-| [TypeScript](https://www.typescriptlang.org/) | Programming language                 |
-| [TypeORM](https://typeorm.io/)                | ORM                                  |
-| [PostgreSQL](https://www.postgresql.org/)     | Relational database                  |
-| JWT                                           | Authentication                       |
-| `@elysia/jwt`                                 | JWT integration                      |
-| `@elysia/bearer`                              | Bearer token handling                |
-| Logixlysia                                    | Application logging                  |
-| Logestic                                      | Logging utilities                    |
+| Technology                                    | Purpose                                 |
+| --------------------------------------------- | --------------------------------------- |
+| [Bun](https://bun.sh/)                        | JavaScript runtime & package manager    |
+| [ElysiaJS](https://elysiajs.com/)             | Web framework                           |
+| [TypeScript](https://www.typescriptlang.org/) | Programming language                    |
+| [TypeORM](https://typeorm.io/)                | ORM                                     |
+| [PostgreSQL](https://www.postgresql.org/)     | Relational database                     |
+| [MinIO](https://min.io/)                      | S3-compatible object storage            |
+| JWT (jose)                                    | Authentication                          |
+| `@elysia/jwt`                                | JWT integration                         |
+| `@elysia/bearer`                             | Bearer token handling                   |
+| `@elysiajs/swagger`                          | OpenAPI spec + Swagger UI               |
+| Logixlysia                                    | Application logging                     |
+| Logestic                                      | Logging utilities                       |
+| `elysia-ip`                                   | Client IP extraction                    |
 
 ---
 
@@ -42,40 +46,43 @@ Project ini menggunakan pendekatan:
 Semua module berjalan dalam satu application dan satu deployment unit, tetapi business domain dipisahkan menjadi module yang independen.
 
 ```text
-                         ┌──────────────────────┐
-                         │       Client         │
-                         │ Web / Mobile / API   │
-                         └──────────┬───────────┘
-                                    │
-                                    ▼
-                         ┌──────────────────────┐
-                         │       Elysia         │
-                         │    HTTP / Router     │
-                         └──────────┬───────────┘
-                                    │
-             ┌──────────────────────┼──────────────────────┐
-             │                      │                      │
-             ▼                      ▼                      ▼
-     ┌──────────────┐       ┌──────────────┐       ┌──────────────┐
-     │   Identity   │       │ Authorization│       │ Organization │
-     │    Module    │       │    Module    │       │    Module    │
-     └──────┬───────┘       └──────┬───────┘       └──────┬───────┘
-            │                      │                      │
-            └──────────────────────┼──────────────────────┘
-                                   │
-                                   ▼
-                         ┌──────────────────────┐
-                         │    Infrastructure    │
-                         │                      │
-                         │ Database / Auth /    │
-                         │ Logger / Plugins     │
-                         └──────────┬───────────┘
-                                    │
-                                    ▼
-                         ┌──────────────────────┐
-                         │     PostgreSQL       │
-                         └──────────────────────┘
+                          ┌──────────────────────┐
+                          │       Client         │
+                          │ Web / Mobile / API   │
+                          └──────────┬───────────┘
+                                     │
+                                     ▼
+                          ┌──────────────────────┐
+                          │       Elysia         │
+                          │    HTTP / Router     │
+                          └──────────┬───────────┘
+                                     │
+          ┌──────────────┬───────────┼──────────────────┬─────────────────┐
+          │              │           │                  │                 │
+          ▼              ▼           ▼                  ▼                 ▼
+   ┌────────────┐  ┌────────────┐ ┌────────────┐  ┌────────────┐  ┌─────────────┐
+   │  Identity  │  │Authorization│ │Organization│  │  Bengkel   │  │  Purchasing │
+   │   Module   │  │   Module   │ │   Module   │  │   Module   │  │   Module    │
+   └──────┬─────┘  └──────┬─────┘ └──────┬─────┘  └──────┬─────┘  └──────┬──────┘
+          │               │             │             │               │
+          └───────────────┴─────────────┼─────────────┴───────────────┘
+                                        │
+                                        ▼
+                          ┌──────────────────────┐
+                          │    Infrastructure    │
+                          │  Database / Auth /   │
+                          │ Storage / Logger /   │
+                          │ Plugins              │
+                          └──────────┬───────────┘
+                                     │
+                         ┌───────────┴───────────┐
+                         ▼                       ▼
+                  ┌──────────────┐        ┌──────────────┐
+                  │  PostgreSQL  │        │    MinIO     │
+                  └──────────────┘        └──────────────┘
 ```
+
+Catatan: `File Upload` adalah **infrastructure-level concern** (modul `file-upload`) yang dipanggil oleh modul bisnis (Employee foto, Invoice Supplier bukti transfer) sehingga logic upload tidak duplikasi.
 
 ### Kenapa Modular Monolith?
 
@@ -100,7 +107,9 @@ Current:
 Backend
 ├── Identity
 ├── Authorization
-└── Organization
+├── Organization
+├── Bengkel
+└── Purchasing
 
 
 Future:
@@ -108,6 +117,8 @@ Future:
 Identity Service
 Authorization Service
 Organization Service
+Bengkel Service
+Purchasing Service
 ```
 
 ---
@@ -124,6 +135,8 @@ src/
 ├── infrastructure/
 │   │
 │   ├── database/
+│   │   ├── migrations/
+│   │   │   └── 1736000000000-create-file-uploads.ts
 │   │   └── typeorm/
 │   │       └── postgres/
 │   │
@@ -133,9 +146,14 @@ src/
 │   ├── logger/
 │   │   └── logger.ts
 │   │
+│   ├── storage/
+│   │   └── minio/
+│   │       └── index.ts          # MinIO client singleton + ensureBucket
+│   │
 │   └── plugins/
 │       ├── auth.guard.ts
 │       ├── auth.plugin.ts
+│       ├── auth.ts              # daftar role & scope per domain
 │       ├── business-error.ts
 │       ├── get-client-info.ts
 │       ├── health-router.ts
@@ -153,13 +171,35 @@ src/
 │   │   ├── role/
 │   │   └── authorization.module.ts
 │   │
-│   └── organization/
-│       ├── company/
-│       ├── holding/
-│       ├── job-position/
-│       ├── unit/
-│       └── organization.module.ts
-│
+│   ├── organization/
+│   │   ├── company/
+│   │   ├── holding/
+│   │   ├── job-position/
+│   │   ├── unit/
+│   │   └── organization.module.ts
+│   │
+│   ├── bengkel/
+│   │   ├── customer/
+│   │   ├── vehicle/
+│   │   ├── service-order/
+│   │   ├── job-standard/
+│   │   ├── stock-part/
+│   │   └── bengkel.module.ts
+│   │
+│   ├── file-upload/
+│   │   ├── constants/
+│   │   │   └── file-context.ts  # whitelist tipe/ukuran per konteks
+│   │   ├── controller/
+│   │   ├── entities/
+│   │   ├── jobs/
+│   │   │   └── file-upload-cleanup.job.ts
+│   │   ├── service/
+│   │   └── file-upload.module.ts
+│   │
+│   ├── purchasing/
+│   │   ├── invoice-supplier/
+│   │   └── purchasing.module.ts
+│   │
 └── index.ts
 ```
 
@@ -254,7 +294,7 @@ Mengelola identitas pengguna.
 ```text
 Identity
 ├── User
-├── Employee
+├── Employee (termasuk upload foto profile via MinIO)
 └── Auth
     └── Refresh Token
 ```
@@ -262,7 +302,8 @@ Identity
 Contoh tanggung jawab:
 
 * User management
-* Employee management
+* Employee management (data karyawan + mutasi jabatan + posisi history)
+* Employee photo upload (presign → PUT ke MinIO → confirm → GET url → move antar company)
 * Authentication
 * Access token
 * Refresh token
@@ -271,7 +312,7 @@ Contoh tanggung jawab:
 
 ## Authorization
 
-Mengelola authorization dan RBAC.
+Mengelola authorization dan RBAC + scope.
 
 ```text
 Authorization
@@ -293,7 +334,18 @@ Role
 Permission
 ```
 
-Role dapat diberikan kepada user dalam konteks company.
+Role dapat diberikan kepada user dalam konteks company (melalui `company_user_role`).
+
+Scope akses ditentukan dari **level role** saat login:
+
+| Scope       | Level | Contoh Role                    |
+| ----------- | ----- | ------------------------------ |
+| `holding`   | ≥ 10  | `superadmin`                   |
+| `company`   | ≥ 5   | `pimpinan_anak_perusahaan`     |
+| `unit`      | ≥ 4   | `service_advisor_supervisor`, `mekanik_supervisor` |
+| `own`       | < 4   | `service_advisor`, `mekanik`   |
+
+Scope dipakai untuk data isolation multi-tenant (misal: file upload — scope `holding` bisa akses file semua company).
 
 ---
 
@@ -323,6 +375,105 @@ Holding
 
 ---
 
+## Bengkel
+
+Modul operasional bengkel (company_type = bengkel).
+
+```text
+Bengkel
+├── Customer (individual & corporate)
+├── Vehicle
+├── Service Order (work order end-to-end)
+├── Job Standard (master pekerjaan + standard_minutes)
+└── Stock Part (master part + stock movements)
+```
+
+### Alur Service Order
+
+```text
+DRAFT → CHECKLIST → ESTIMATED → APPROVED → IN_PROGRESS → DONE → CLOSED | CANCELLED
+
+1. Create (Intake)              — SA
+2. Add Checklist                — Mekanik/SA (WORKSHOP)
+3. Add/Update/Delete Items      — Mekanik/SA (WORKSHOP)
+4. Submit Estimate              — SA
+5. Approve Estimate             — SA (self-approval diperbolehkan, ditandai is_self_approved)
+6. Customer Approve             — SA  (→ IN_PROGRESS)
+7. Start Work (clock-in)        — Mekanik
+8. Complete Work (clock-out)    — Mekanik (hitung actual_minutes & efficiency)
+9. Close Order                  — SA  (→ CLOSED)
+10. Terima Pembayaran           — SA  (→ PAID / PARTIAL)
+11. Handover ke Finance         — SA  (→ PENDING_RECONCILIATION)
+12. Rekonsiliasi Finance        — Finance (→ RECONCILED)
+```
+
+### Efficiency Mekanik
+
+```text
+total_standard_minutes (dari job_standards) / actual_minutes (clock-in → clock-out)
+```
+
+Rasio ini dipakai supaya performa mekanik fair dibandingkan antar work order dengan skala berbeda.
+
+### Stock Part
+
+```text
+stock-in / stock-out  →  update stock_qty + audit trail di stock_movements
+                        (before_qty, after_qty, reason, reference, created_by)
+```
+
+Fitur: search, filter `low_stock` (stock_qty <= min_stock), history movements per part.
+
+---
+
+## File Upload (MinIO — Presigned URL)
+
+Modul generik upload file. File **tidak melewati backend** — client meng-upload langsung ke MinIO.
+
+```text
+1. POST /uploads/presign          → { fileUploadId, objectKey, presignedUrl, maxSizeBytes }
+2. PUT file LANGSUNG ke presignedUrl (MinIO)
+3. POST /uploads/:id/confirm       → verifikasi HeadObject, status → active
+4. GET /uploads/:id/url            → presigned GET URL (expire 30 menit)
+```
+
+Konfigurasi konteks (whitelist) di `src/modules/file-upload/constants/file-context.ts`:
+
+| Konteks            | Folder      | Tipe yang diizinkan                    | Maks Ukuran |
+| ------------------ | ----------- | -------------------------------------- | ----------- |
+| `user_profile`     | `profiles/` | `image/jpeg`, `image/png`              | 2 MB        |
+| `employee_photo`   | `profiles/` | `image/jpeg`, `image/png`              | 2 MB        |
+| `invoice_supplier` | `invoices/` | `application/pdf`, `image/jpeg`, `image/png` | 10 MB  |
+| `payment_proof`    | `payments/` | `image/jpeg`, `image/png`              | 5 MB        |
+
+Object key:
+
+```text
+{folder}/{company_id}/{uploadable_type}/{uploadable_id}/{uuid8}-{nama_file}
+```
+
+Ukuran file divalidasi **server-side saat confirm** (HeadObject/statObject) karena `presignedPutObject` tidak mendukung `content-length-range`.
+
+Modul ini dipakai oleh: Employee (foto profile), Invoice Supplier (bukti transfer). Tambahkan konteks baru cukup dengan menambah entry di `file-context.ts`.
+
+---
+
+## Purchasing
+
+Modul contoh integrasi file-upload.
+
+```text
+Purchasing
+└── Invoice Supplier
+    └── Payment Proof (bukti transfer, konteks payment_proof)
+```
+
+* Role `packman` membuat invoice supplier.
+* Role `finance` upload & confirm bukti transfer (presign → PUT → confirm).
+* `packman` + `finance` dapat melihat list bukti transfer + presigned GET URL.
+
+---
+
 # Infrastructure
 
 `infrastructure` berisi komponen teknis yang digunakan oleh berbagai module.
@@ -336,20 +487,25 @@ infrastructure/
 ├── database/
 ├── encryption/
 ├── logger/
+├── storage/
 └── plugins/
 ```
 
 ### Database
 
-Konfigurasi TypeORM dan PostgreSQL.
+Konfigurasi TypeORM dan PostgreSQL, plus direktori `migrations/` untuk production schema management.
 
 ### Encryption
 
-Digunakan untuk kebutuhan encryption pada field tertentu.
+Digunakan untuk kebutuhan encryption pada field tertentu (contoh: data karyawan).
 
 ### Logger
 
 Centralized application logging.
+
+### Storage
+
+MinIO client singleton (`src/infrastructure/storage/minio/index.ts`). Bucket di-ensure saat boot (best-effort, tidak crash kalau MinIO belum reachable).
 
 ### Plugins
 
@@ -357,12 +513,12 @@ Berisi Elysia plugins yang bersifat cross-cutting concern.
 
 Contoh:
 
-* Authentication
-* Authorization guard
-* Response formatter
-* Error handling
-* Health check
-* Client information
+* Authentication (`auth.plugin.ts` → derive user ke context)
+* Authorization guard (`auth.guard.ts`) + daftar role/scope (`auth.ts`)
+* Response formatter (`response.ts` → membungkus `{ success, data, error }`)
+* Error handling (`business-error.ts`)
+* Health check (`health-router.ts`)
+* Client information (`get-client-info.ts`)
 
 ---
 
@@ -381,10 +537,12 @@ Application melakukan beberapa initialization:
 2. Initialize PostgreSQL
 3. Register response plugin
 4. Register logger
-5. Register authentication
-6. Register infrastructure routes
-7. Register business modules
-8. Start HTTP server
+5. Register Swagger / OpenAPI
+6. Register authentication
+7. Register infrastructure routes
+8. Register business modules
+9. Ensure MinIO bucket
+10. Start HTTP server
 ```
 
 Contoh module registration:
@@ -394,13 +552,28 @@ const app = new Elysia()
   .decorate('database', dataSource)
   .use(responsePlugin())
   .use(logixlysiaIns)
+  .use(swagger({ path: '/openapi', ... }))
   .use(authPlugin)
   .use(healthRouter)
   .use(authorizationModule)
   .use(organizationModule)
   .use(identityModule)
+  .use(bengkelModule)
+  .use(fileUploadModule)
+  .use(purchasingModule)
   .listen(APP_PORT)
 ```
+
+---
+
+# API Documentation (OpenAPI / Swagger)
+
+API didokumentasikan otomatis dari definisi route Elysia:
+
+* **Swagger UI**: `http://localhost:3002/docs`
+* **OpenAPI JSON**: `http://localhost:3002/openapi/json`
+
+Semua endpoint dilindungi JWT Bearer secara default — klik **Authorize** dan isi token dari `POST /identity/auth/login`. Route publik (health, auth) di-override dengan `security: []`.
 
 ---
 
@@ -433,6 +606,7 @@ entities: [
   UserEntity,
   RefreshTokenEntity,
   EmployeeEntity,
+  EmployeePositionHistoryEntity,
 
   RoleEntity,
   RolePermissionEntity,
@@ -443,8 +617,22 @@ entities: [
   UnitEntity,
   HoldingEntity,
   JobPositionEntity,
+
+  CustomerEntity,
+  VehicleEntity,
+  ServiceOrderEntity,
+  ServiceOrderItemEntity,
+  ChecklistItemEntity,
+  JobStandardEntity,
+  PartEntity,
+  StockMovementEntity,
+
+  FileUploadEntity,
+  InvoiceSupplierEntity,
 ]
 ```
+
+Untuk production, schema di-manage lewat migration (`src/infrastructure/database/migrations/`).
 
 ---
 
@@ -459,17 +647,34 @@ Buat file:
 Contoh:
 
 ```env
+# ─── PostgreSQL ───
 DB_NAME=bun_elysia_starter
 DB_USER=postgres
 DB_PASS=postgres
 DB_PORT=5432
 DB_HOST=localhost
 
-JWT_ACCESS_SECRET=change-me
-JWT_REFRESH_SECRET=change-me
+# ─── JWT (dibaca sebagai ACCESS_TOKEN_SECRET / REFRESH_TOKEN_SECRET) ───
+ACCESS_TOKEN_SECRET=change-me
+REFRESH_TOKEN_SECRET=change-me
 
+# ─── Field Encryption ───
 FIELD_ENCRYPTION_KEY=change-me
+
+# ─── MinIO (Object Storage) ───
+MINIO_ENDPOINT=localhost
+MINIO_PORT=9000
+MINIO_USE_SSL=false
+MINIO_ACCESS_KEY=minioadmin
+MINIO_SECRET_KEY=minioadmin
+MINIO_BUCKET=sigma-files
+MINIO_REGION=us-east-1
+MINIO_PRESIGNED_PUT_EXPIRES=600
+MINIO_PRESIGNED_GET_EXPIRES=1800
+MINIO_PENDING_CLEANUP_HOURS=1
 ```
+
+Semua variabel memiliki default di `src/config/environtment.constant.ts` sehingga aplikasi tetap bisa boot tanpa `.env`.
 
 > Jangan commit `.env` yang berisi credential asli ke repository.
 
@@ -485,6 +690,7 @@ Pastikan sudah terinstall:
 
 * Bun
 * PostgreSQL
+* MinIO (local: jalankan `docker run` atau binary) — opsional saat development, wajib untuk fitur upload
 * Git
 
 Install Bun:
@@ -504,6 +710,18 @@ Verify PostgreSQL:
 ```bash
 psql --version
 ```
+
+### Menjalankan MinIO lokal (opsional)
+
+```bash
+docker run -d --name minio \
+  -p 9000:9000 -p 9001:9001 \
+  -e MINIO_ROOT_USER=minioadmin \
+  -e MINIO_ROOT_PASSWORD=minioadmin \
+  minio/minio server /data --console-address ":9001"
+```
+
+Bucket (`sigma-files`) dibuat otomatis oleh aplikasi saat boot.
 
 ---
 
@@ -638,6 +856,8 @@ Contoh:
 GET /health
 ```
 
+Response berisi status application, uptime, dan koneksi database.
+
 ---
 
 # Authentication Flow
@@ -685,6 +905,13 @@ Auth Guard
 Protected Module
 ```
 
+**Refresh token**:
+
+```text
+POST /identity/auth/refresh  →  dapat accessToken + refreshToken baru
+POST /identity/auth/logout   →  nonaktifkan refresh token (sesi berakhir)
+```
+
 ---
 
 # Authorization / RBAC
@@ -705,25 +932,73 @@ User
      Role Permission
           │
           ▼
-      Permission
+       Permission
 ```
 
 Dengan struktur tersebut, permission dapat diberikan berdasarkan role dan konteks organization/company.
 
-Contoh:
+Role di level tertentu menentukan **scope** akses (holding / company / unit / own) — lihat bagian Authorization di atas.
+
+Contoh role bengkel:
+
+| Role                      | Scope  | Tanggung Jawab Utama                                            |
+| ------------------------- | ------ | --------------------------------------------------------------- |
+| `superadmin`              | holding | User, master data, company, employee                            |
+| `pimpinan_anak_perusahaan`| company | Performa unit, approve pembelian                                |
+| `service_advisor`         | own    | Intake, checklist, estimasi, approval, clock in/out, TERIMA PEMBAYARAN |
+| `mekanik`                 | own    | Eksekusi servis, checklist, lihat efficiency sendiri            |
+| `finance` / `kasir`       | own    | Rekonsiliasi kas, eksekusi transfer supplier                    |
+| `packman`                 | own    | Stok part, purchase request, data & harga supplier              |
+
+---
+
+# File Upload Flow (Presigned URL)
+
+Ini cara modul lain mengintegrasikan upload tanpa menulis ulang logic:
 
 ```text
-User: John
+Client                            Backend (Elysia)                    MinIO
+  │  POST /uploads/presign             │                                 │
+  │──────────────────────────────────▶ │  validasi + insert record        │
+  │  { presignedUrl, fileUploadId }    │  pending_confirmation            │
+  │◀────────────────────────────────── │                                 │
+  │                                    │                                 │
+  │  PUT file langsung ke presignedUrl │                                 │
+  │────────────────────────────────────────────────────────────────────▶ │
+  │                                    │                                 │
+  │  POST /uploads/:id/confirm         │  statObject (HeadObject)         │
+  │──────────────────────────────────▶ │────────────────────────────────▶ │
+  │                                    │  cek size & content-type → active│
+  │  GET /uploads/:id/url              │                                 │
+  │──────────────────────────────────▶ │────────────────────────────────▶ │
+  │  { url } (presigned GET, 30 menit) │                                 │
+  │◀────────────────────────────────── │                                 │
+```
 
-Company: ABC
+Orphan file (`pending_confirmation` yang tidak pernah di-confirm) dibersihkan oleh job `file-upload-cleanup` (default setelah 1 jam).
 
-Role:
-    HR Manager
+---
 
-Permissions:
-    employee.read
-    employee.create
-    employee.update
+# Postman Collection
+
+Collection lengkap tersedia di:
+
+```text
+postman/elysia-backend-collection.json
+```
+
+* Import file ke Postman.
+* Atur variabel `URL` (default `http://localhost:3002/`).
+* Jalankan **01. Auth → Login** — token tersimpan otomatis ke environment.
+* Urutan setup: login → holding → company → unit → job position → role → assign role → **login ulang** → employee → customer → vehicle → service order.
+* Folder `15. File Upload` & `16. Purchasing` menunjukkan alur upload presigned URL.
+
+Akun demo:
+
+```text
+superadmin : superduper@gmail.com / Pr09r@m3r_m1512!
+SA         : sa@gmail.com / password123
+mekanik    : mekanik@gmail.com / password123
 ```
 
 ---
@@ -801,6 +1076,8 @@ Product Service
 
 Lebih baik gunakan abstraction atau application-level contract apabila dependency antar-domain diperlukan.
 
+**Pengecualian yang dipakai di project ini:** `file-upload` bersifat cross-cutting (infrastructure-level) dan dipanggil langsung oleh modul bisnis (Employee, Invoice Supplier) supaya logic upload tidak diduplikasi.
+
 Tujuannya adalah menjaga agar setiap module memiliki boundary yang jelas.
 
 ---
@@ -856,9 +1133,9 @@ Saat ini:
 ```text
                  Backend
                     │
-       ┌────────────┼────────────┐
-       ▼            ▼            ▼
-    Identity   Authorization  Organization
+   ┌────────────┬───┼───────────┬──────────────┐
+   ▼            ▼   ▼           ▼              ▼
+Identity  Authorization  Organization  Bengkel  Purchasing
 ```
 
 Jika suatu saat diperlukan:
@@ -901,6 +1178,7 @@ Logger
 Encryption
 Authentication
 HTTP Plugins
+Object Storage (MinIO)
 ```
 
 Sedangkan business logic berada di:
@@ -919,6 +1197,8 @@ Module sebaiknya memiliki boundary yang jelas.
 Identity
 Authorization
 Organization
+Bengkel
+Purchasing
 ```
 
 Jangan membuat satu module menjadi tempat seluruh business logic.
@@ -964,6 +1244,7 @@ Sebelum production deployment, pastikan:
 * `synchronize` dinonaktifkan
 * Database migration digunakan
 * `.env` tidak di-commit
+* MinIO di-cluster / high-availability (bila file upload penting)
 * Logging production dikonfigurasi
 * Connection pool disesuaikan dengan workload
 * Health check tersedia
