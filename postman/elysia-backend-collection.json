@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "9f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
     "name": "Elysia Backend - ERP Bengkel (SIGMA) - Full API",
-    "description": "COLLECTION LENGKAP — Backend ERP Bengkel (SIGMA)\nStack: Bun + ElysiaJS + TypeORM + PostgreSQL (modular monolith)\n\n============================================================\n1) BASE URL\n   Variabel {{URL}} = http://localhost:3002/\n   Ganti nilai {{URL}} jika server di host/port lain.\n\n2) AUTENTIKASI & GUARD\n   - Register akun dulu (folder 01 Auth), lalu Login.\n   - Login otomatis menyimpan accessToken & refreshToken ke variabel collection.\n   - Semua endpoint protected memakai header: Authorization: Bearer {{accessToken}}\n   - Aturan role & scope (dari level role di DB):\n       superadmin (lvl 10)          -> scope holding\n       pimpinan_anak_perusahaan(5)  -> scope company\n       service_advisor_supervisor / mekanik_supervisor (4) -> scope unit\n       service_advisor / mekanik (3)-> scope own\n   - Tingkat akses tiap endpoint dicantumkan di description request:\n       PUBLIC   = tanpa token\n       HOLDING  = hanya superadmin\n       COMPANY  = superadmin + pimpinan_anak_perusahaan\n       BENGKEL  = semua role bengkel (harus punya company_id)\n       SA       = superadmin, pimpinan, service_advisor_supervisor, service_advisor\n       WORKSHOP = semua role bengkel\n\n3) FORMAT RESPONSE\n   { \"success\": bool, \"data\": ..., \"error\": { message, details } | null }\n   CATATAN: response plugin membungkus hasil handler sekali lagi, jadi payload\n   terletak di data.data. Contoh login -> data.data.accessToken.\n   Semua test script di collection sudah menangani bentuk nested & flat sekaligus.\n\n4) FLOW SETUP APLIKASI (urutan wajib)\n   1)  POST /identity/auth/register            -> buat user akun\n   2)  POST /identity/auth/login               -> simpan token\n   3)  POST /organization/holdings             -> buat holding (superadmin)\n   4)  POST /organization/companies            -> buat company bengkel (superadmin)\n   5)  POST /organization/job-positions        -> buat jabatan SA/Mekanik (superadmin)\n   6)  POST /authorization/roles               -> buat role company-scoped (superadmin)\n   7)  POST /authorization/roles/assign        -> assign role ke user (superadmin)\n   8)  POST /identity/employees                -> buat data karyawan (superadmin)\n   9)  POST /identity/auth/login ULANG         -> JWT baru berisi company_id & scope\n   10) Lanjut folder Bengkel: Customer -> Vehicle -> Service Order\n\n5) ALUR SERVICE ORDER\n   DRAFT -> CHECKLIST -> ESTIMATED -> APPROVED -> IN_PROGRESS\n   -> (7a start-work) -> DONE -> (7c close) -> CLOSED  |  CANCELLED (dengan alasan)\n   - start-work & complete: WORKSHOP (mekanik/SA), set clock_in/out, hitung actual_minutes & efficiency\n   - close: SA (administrasi penutupan)\n   ALUR PAYMENT\n   UNPAID -> (8a payment) -> PARTIAL/PAID -> (8b handover) -> PENDING_RECONCILIATION\n   -> (8c reconcile) -> RECONCILED\n   - payment & handover: SA; reconcile: FINANCE (superadmin/pimpinan/finance/kasir)\n\n6) AKUN DEMO (di-seed via scripts/seed.ts)\n   - superadmin : superadmin@gmail.com / P@55w0rd\n   - Pimpinan   : agus@gmail.com / password123\n   - Service Advisor : sa@gmail.com / password123\n   - Mekanik    : mekanik@gmail.com / password123\n   - Packman    : packman@gmail.com / password123",
+    "description": "COLLECTION LENGKAP \u2014 Backend ERP Bengkel (SIGMA)\nStack: Bun + ElysiaJS + TypeORM + PostgreSQL (modular monolith)\n\n============================================================\n1) BASE URL\n   Variabel {{URL}} = http://localhost:3002/\n   Ganti nilai {{URL}} jika server di host/port lain.\n\n2) AUTENTIKASI & GUARD\n   - Register akun dulu (folder 01 Auth), lalu Login.\n   - Login otomatis menyimpan accessToken & refreshToken ke variabel collection.\n   - Semua endpoint protected memakai header: Authorization: Bearer {{accessToken}}\n   - Aturan role & scope (dari level role di DB):\n       superadmin (lvl 10)          -> scope holding\n       pimpinan_anak_perusahaan(5)  -> scope company\n       service_advisor_supervisor / mekanik_supervisor (4) -> scope unit\n       service_advisor / mekanik (3)-> scope own\n   - Tingkat akses tiap endpoint dicantumkan di description request:\n       PUBLIC   = tanpa token\n       HOLDING  = hanya superadmin\n       COMPANY  = superadmin + pimpinan_anak_perusahaan\n       BENGKEL  = semua role bengkel (harus punya company_id)\n       SA       = superadmin, pimpinan, service_advisor_supervisor, service_advisor\n       WORKSHOP = semua role bengkel\n\n3) FORMAT RESPONSE\n   { \"success\": bool, \"data\": ..., \"error\": { message, details } | null }\n   CATATAN: response plugin membungkus hasil handler sekali lagi, jadi payload\n   terletak di data.data. Contoh login -> data.data.accessToken.\n   Semua test script di collection sudah menangani bentuk nested & flat sekaligus.\n\n4) FLOW SETUP APLIKASI (urutan wajib)\n   1)  POST /identity/auth/register            -> buat user akun\n   2)  POST /identity/auth/login               -> simpan token\n   3)  POST /organization/holdings             -> buat holding (superadmin)\n   4)  POST /organization/companies            -> buat company bengkel (superadmin)\n   5)  POST /organization/job-positions        -> buat jabatan SA/Mekanik (superadmin)\n   6)  POST /authorization/roles               -> buat role company-scoped (superadmin)\n   7)  POST /authorization/roles/assign        -> assign role ke user (superadmin)\n   8)  POST /identity/employees                -> buat data karyawan (superadmin)\n   9)  POST /identity/auth/login ULANG         -> JWT baru berisi company_id & scope\n   10) Lanjut folder Bengkel: Customer -> Vehicle -> Service Order\n\n5) ALUR SERVICE ORDER\n   DRAFT -> CHECKLIST -> ESTIMATED -> APPROVED -> IN_PROGRESS\n   -> (7a start-work) -> DONE -> (7c close) -> CLOSED  |  CANCELLED (dengan alasan)\n   - start-work & complete: WORKSHOP (mekanik/SA), set clock_in/out, hitung actual_minutes & efficiency\n   - close: SA (administrasi penutupan)\n   ALUR PAYMENT\n   UNPAID -> (8a payment) -> PARTIAL/PAID -> (8b handover) -> PENDING_RECONCILIATION\n   -> (8c reconcile) -> RECONCILED\n   - payment & handover: SA; reconcile: FINANCE (superadmin/pimpinan/finance/kasir)\n\n6) AKUN DEMO (di-seed via scripts/seed.ts)\n   - superadmin : superadmin@gmail.com / P@55w0rd\n   - Pimpinan   : agus@gmail.com / password123\n   - Service Advisor : sa@gmail.com / password123\n   - Mekanik    : mekanik@gmail.com / password123\n   - Packman    : packman@gmail.com / password123",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -64,6 +64,14 @@
     },
     {
       "key": "serviceOrderItemId",
+      "value": ""
+    },
+    {
+      "key": "fileUploadId",
+      "value": ""
+    },
+    {
+      "key": "invoiceSupplierId",
       "value": ""
     }
   ],
@@ -153,6 +161,53 @@
                   "if (payload?.user?.id) {",
                   "  pm.collectionVariables.set('userId', payload?.user?.id);",
                   "  console.log('userId tersimpan:', payload?.user?.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Login (Superadmin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/auth/login",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Tujuan: login sebagai superadmin (holding).\nAkses: PUBLIC.\nAkun: superadmin@gmail.com / P@55w0rd.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"superadmin@gmail.com\",\n  \"password\": \"P@55w0rd\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const d = json?.data?.data ?? json?.data;",
+                  "if (d?.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', d.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                  "  pm.collectionVariables.set('userId', d.user?.id ?? '');",
+                  "  console.log('Login superadmin sukses:', d.user);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -286,7 +341,7 @@
                 "me"
               ]
             },
-            "description": "Tujuan: cek role & permission user yang sedang login.\nAkses: LOGIN (token aktif).\nResponse: id, email, company_id, role, scope, roles[] (dengan is_primary & company), permissions[] (resource, action, scope — ter-agregat & deduplikasi dari semua role).\nCocok untuk mengecek hak akses akun sendiri."
+            "description": "Tujuan: cek role & permission user yang sedang login.\nAkses: LOGIN (token aktif).\nResponse: id, email, company_id, role, scope, roles[] (dengan is_primary & company), permissions[] (resource, action, scope \u2014 ter-agregat & deduplikasi dari semua role).\nCocok untuk mengecek hak akses akun sendiri."
           },
           "response": []
         }
@@ -645,6 +700,138 @@
               ]
             },
             "description": "Tujuan: riwayat mutasi jabatan karyawan.\nAkses: HOLDING."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Presign Foto Profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/presign",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "presign"
+              ]
+            },
+            "description": "Tujuan: dapatkan presigned PUT URL untuk upload foto profile employee.\nAkses: superadmin / pemilik foto.\nBody: filename, content_type (image/jpeg|image/png, max 2MB).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"profil-saya.jpg\",\n  \"content_type\": \"image/jpeg\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const d = json?.data?.data ?? json?.data;",
+                  "if (d?.fileUploadId) { pm.collectionVariables.set('fileUploadId', d.fileUploadId); console.log('fileUploadId tersimpan:', d.fileUploadId); }",
+                  "if (d?.presignedUrl) console.log('PUT file langsung ke presignedUrl (MinIO).');",
+                  "if (d?.presignUrl) console.log('PUT file langsung ke presignUrl (MinIO).');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Confirm Foto Profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/{{fileUploadId}}/confirm",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "{{fileUploadId}}",
+                "confirm"
+              ]
+            },
+            "description": "Tujuan: verifikasi HeadObject MinIO, status foto jadi active.\nAkses: superadmin / pemilik foto.\nPath: employeeId, fileUploadId."
+          },
+          "response": []
+        },
+        {
+          "name": "/ URL Foto Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/url",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "url"
+              ]
+            },
+            "description": "Tujuan: presigned GET URL foto profile saat ini.\nAkses: superadmin / pemilik foto.\nResponse: { url }."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Pindahkan Foto (mutasi)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}identity/employees/{{employeeId}}/photo/move",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "identity",
+                "employees",
+                "{{employeeId}}",
+                "photo",
+                "move"
+              ]
+            },
+            "description": "Tujuan: pindahkan foto employee saat mutasi ke company lain (copy+delete+update object key).\nAkses: HOLDING (superadmin).\nBody: to_company_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to_company_id\": \"<uuid-company-tujuan>\"\n}"
+            }
           },
           "response": []
         }
@@ -1421,7 +1608,7 @@
                 "access"
               ]
             },
-            "description": "Tujuan: ringkasan akses user lain — semua role (dengan scope & company) + permission ter-agregat (resource.action + scope, deduplikasi).\nAkses: HOLDING (superadmin)."
+            "description": "Tujuan: ringkasan akses user lain \u2014 semua role (dengan scope & company) + permission ter-agregat (resource.action + scope, deduplikasi).\nAkses: HOLDING (superadmin)."
           },
           "response": []
         },
@@ -2262,7 +2449,7 @@
           "response": []
         },
         {
-          "name": "/ 4. Submit Estimate (→ ESTIMATED)",
+          "name": "/ 4. Submit Estimate (\u2192 ESTIMATED)",
           "request": {
             "method": "POST",
             "header": [
@@ -2288,7 +2475,7 @@
           "response": []
         },
         {
-          "name": "/ 5. Approve Estimasi (→ APPROVED)",
+          "name": "/ 5. Approve Estimasi (\u2192 APPROVED)",
           "request": {
             "method": "POST",
             "header": [
@@ -2314,7 +2501,7 @@
           "response": []
         },
         {
-          "name": "/ 6. Konfirmasi Customer (→ IN_PROGRESS)",
+          "name": "/ 6. Konfirmasi Customer (\u2192 IN_PROGRESS)",
           "request": {
             "method": "POST",
             "header": [
@@ -2374,7 +2561,7 @@
           "response": []
         },
         {
-          "name": "/ 7b. Complete Work (→ DONE)",
+          "name": "/ 7b. Complete Work (\u2192 DONE)",
           "request": {
             "method": "POST",
             "header": [
@@ -2400,7 +2587,7 @@
           "response": []
         },
         {
-          "name": "/ 7c. Close Order (→ CLOSED)",
+          "name": "/ 7c. Close Order (\u2192 CLOSED)",
           "request": {
             "method": "POST",
             "header": [
@@ -2426,7 +2613,7 @@
           "response": []
         },
         {
-          "name": "/ 8a. Terima Pembayaran (→ PAID/PARTIAL)",
+          "name": "/ 8a. Terima Pembayaran (\u2192 PAID/PARTIAL)",
           "request": {
             "method": "POST",
             "header": [
@@ -2455,12 +2642,12 @@
               "mode": "raw",
               "raw": "{\n  \"amount\": 150000,\n  \"method\": \"CASH\",\n  \"reference\": \"TRX-0001\"\n}"
             },
-            "description": "Tujuan: SA terima pembayaran (cash/EDC/QRIS/transfer). Menambah paid_amount; lunas → PAID, sebagian → PARTIAL.\nAkses: SA.\nSyarat: order DONE/CLOSED & belum direkonsiliasi.\nBody: amount (>0), method CASH|EDC|QRIS|TRANSFER, reference (opsional)."
+            "description": "Tujuan: SA terima pembayaran (cash/EDC/QRIS/transfer). Menambah paid_amount; lunas \u2192 PAID, sebagian \u2192 PARTIAL.\nAkses: SA.\nSyarat: order DONE/CLOSED & belum direkonsiliasi.\nBody: amount (>0), method CASH|EDC|QRIS|TRANSFER, reference (opsional)."
           },
           "response": []
         },
         {
-          "name": "/ 8b. Serah Terima ke Finance (→ PENDING_RECONCILIATION)",
+          "name": "/ 8b. Serah Terima ke Finance (\u2192 PENDING_RECONCILIATION)",
           "request": {
             "method": "POST",
             "header": [
@@ -2486,7 +2673,7 @@
           "response": []
         },
         {
-          "name": "/ 8c. Rekonsiliasi Finance (→ RECONCILED)",
+          "name": "/ 8c. Rekonsiliasi Finance (\u2192 RECONCILED)",
           "request": {
             "method": "POST",
             "header": [
@@ -2624,7 +2811,7 @@
           "response": []
         },
         {
-          "name": "/ Cancel Order (→ CANCELLED)",
+          "name": "/ Cancel Order (\u2192 CANCELLED)",
           "request": {
             "method": "POST",
             "header": [
@@ -3461,7 +3648,7 @@
               "mode": "raw",
               "raw": "{\n  \"unit_price\": 47000\n}"
             },
-            "description": "Tujuan: ubah harga — perubahan harga otomatis tercatat di riwayat.\nAkses: PACKMAN."
+            "description": "Tujuan: ubah harga \u2014 perubahan harga otomatis tercatat di riwayat.\nAkses: PACKMAN."
           },
           "response": []
         },
@@ -3834,6 +4021,308 @@
               ]
             },
             "description": "Tujuan: batalkan surat jalan.\nAkses: SA."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "18. File Upload (MinIO Presigned)",
+      "description": "Upload file langsung ke MinIO via presigned URL. Flow: presign \u2192 PUT ke MinIO \u2192 confirm \u2192 get url.\n\n1) POST /uploads/presign \u2192 { fileUploadId, presignedUrl }\n2) PUT file LANGSUNG ke presignedUrl (MinIO, bukan Postman)\n3) POST /uploads/:id/confirm \u2192 status active\n4) GET /uploads/:id/url \u2192 presigned GET URL (30 menit)\n\nKonteks (file-context.ts):\n- user_profile   : profiles/  (image/jpeg|png, 2MB)\n- employee_photo : profiles/  (image/jpeg|png, 2MB)\n- invoice_supplier: invoices/ (pdf|jpeg|png, 10MB)\n- payment_proof  : payments/  (image/jpeg|png, 5MB)",
+      "item": [
+        {
+          "name": "/ Presign Upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads/presign",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads",
+                "presign"
+              ]
+            },
+            "description": "Tujuan: presigned PUT URL untuk upload langsung ke MinIO (file TIDAK lewat backend).\nAkses: Bearer + company_id.\nBody: filename, content_type, uploadable_type (user_profile|employee_photo|invoice_supplier|payment_proof), uploadable_id.\nResponse: fileUploadId, presignedUrl, maxSizeBytes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"bukti-transfer.pdf\",\n  \"content_type\": \"application/pdf\",\n  \"uploadable_type\": \"invoice_supplier\",\n  \"uploadable_id\": \"<uuid>\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const d = json?.data?.data ?? json?.data;",
+                  "if (d?.fileUploadId) { pm.collectionVariables.set('fileUploadId', d.fileUploadId); console.log('fileUploadId tersimpan:', d.fileUploadId); }",
+                  "if (d?.presignedUrl || d?.presignUrl) console.log('PUT file LANGSUNG ke MinIO via presignedUrl.');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Confirm Upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads/{{fileUploadId}}/confirm",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads",
+                "{{fileUploadId}}",
+                "confirm"
+              ]
+            },
+            "description": "Tujuan: verifikasi HeadObject MinIO (size & content-type), status record \u2192 active.\nAkses: Bearer (scope holding boleh semua company).\nPath: fileUploadId."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Get File URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads/{{fileUploadId}}/url",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads",
+                "{{fileUploadId}}",
+                "url"
+              ]
+            },
+            "description": "Tujuan: presigned GET URL (expire 30 menit) untuk display/download.\nAkses: Bearer (company sama / holding).\nResponse: { url, expires_in_seconds, file: {...} }."
+          },
+          "response": []
+        },
+        {
+          "name": "/ List Files per Entity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}uploads?uploadable_type=invoice_supplier&uploadable_id={{invoiceSupplierId}}",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "uploads?uploadable_type=invoice_supplier&uploadable_id={{invoiceSupplierId}}"
+              ]
+            },
+            "description": "Tujuan: list semua file aktif milik satu entity.\nAkses: Bearer (difilter company kecuali scope holding).\nQuery: uploadable_type, uploadable_id."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "19. Purchasing - Invoice Supplier",
+      "description": "Invoice supplier + integrasi file-upload bukti transfer.\n- packman : buat invoice supplier, lihat bukti transfer\n- finance : upload & confirm bukti transfer (presign \u2192 PUT \u2192 confirm)\n\nFlow:\n1) Create Invoice Supplier (packman)\n2) Payment Proof - Presign (finance) \u2192 PUT langsung ke MinIO\n3) Payment Proof - Confirm (finance)\n4) Payment Proof - List (finance/packman)",
+      "item": [
+        {
+          "name": "/ List Invoice Supplier",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier"
+              ]
+            },
+            "description": "Tujuan: daftar invoice supplier.\nAkses: FINANCE / PACKMAN.\nMembutuhkan company_id di token (assign role dulu)."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Create Invoice Supplier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier"
+              ]
+            },
+            "description": "Tujuan: buat invoice supplier (dibuat oleh packman).\nAkses: PACKMAN.\nBody: supplier_name, invoice_no, amount (opsional), notes (opsional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supplier_name\": \"PT Suplier Jaya\",\n  \"invoice_no\": \"INV-2026-0001\",\n  \"amount\": 1500000,\n  \"notes\": \"Sparepart mesin\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const d = json?.data?.data ?? json?.data;",
+                  "if (d?.id) { pm.collectionVariables.set('invoiceSupplierId', d.id); console.log('invoiceSupplierId tersimpan:', d.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Payment Proof - Presign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier/{{invoiceSupplierId}}/payment-proof/presign",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier",
+                "{{invoiceSupplierId}}",
+                "payment-proof",
+                "presign"
+              ]
+            },
+            "description": "Tujuan: presigned PUT URL bukti transfer supplier.\nAkses: FINANCE.\nBody: filename, content_type.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"bukti-transfer.jpg\",\n  \"content_type\": \"image/jpeg\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const d = json?.data?.data ?? json?.data;",
+                  "if (d?.fileUploadId) { pm.collectionVariables.set('fileUploadId', d.fileUploadId); console.log('fileUploadId tersimpan:', d.fileUploadId); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "/ Payment Proof - Confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier/{{invoiceSupplierId}}/payment-proof/{{fileUploadId}}/confirm",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier",
+                "{{invoiceSupplierId}}",
+                "payment-proof",
+                "{{fileUploadId}}",
+                "confirm"
+              ]
+            },
+            "description": "Tujuan: verifikasi bukti transfer \u2192 active.\nAkses: FINANCE.\nPath: invoiceSupplierId, fileUploadId."
+          },
+          "response": []
+        },
+        {
+          "name": "/ Payment Proof - List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{URL}}purchasing/invoices-supplier/{{invoiceSupplierId}}/payment-proof",
+              "host": [
+                "{{URL}}"
+              ],
+              "path": [
+                "purchasing",
+                "invoices-supplier",
+                "{{invoiceSupplierId}}",
+                "payment-proof"
+              ]
+            },
+            "description": "Tujuan: list bukti transfer + presigned GET URL.\nAkses: FINANCE / PACKMAN."
           },
           "response": []
         }
