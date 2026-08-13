@@ -32,6 +32,12 @@ import { SupplierPriceListEntity } from '../../../../modules/purchasing/supplier
 import { SupplierPriceHistoryEntity } from '../../../../modules/purchasing/supplier/entities/supplier-price-history.entity'
 import { InvoiceCustomerEntity } from '../../../../modules/bengkel/invoice-customer/entities/invoice-customer.entity'
 import { SuratJalanEntity } from '../../../../modules/bengkel/surat-jalan/entities/surat-jalan.entity'
+import { PurchaseRequestEntity } from '../../../../modules/purchasing/purchase-request/entities/purchase-request.entity'
+import { PurchaseRequestItemEntity } from '../../../../modules/purchasing/purchase-request/entities/purchase-request-item.entity'
+import { PurchaseOrderEntity } from '../../../../modules/purchasing/purchase-order/entities/purchase-order.entity'
+import { PurchaseOrderItemEntity } from '../../../../modules/purchasing/purchase-order/entities/purchase-order-item.entity'
+import { GoodsReceiptEntity } from '../../../../modules/purchasing/goods-receipt/entities/goods-receipt.entity'
+import { GoodsReceiptItemEntity } from '../../../../modules/purchasing/goods-receipt/entities/goods-receipt-item.entity'
 
 const dataSource = new DataSource({
   type: 'postgres',
@@ -79,6 +85,13 @@ const dataSource = new DataSource({
 
     InvoiceCustomerEntity,
     SuratJalanEntity,
+
+    PurchaseRequestEntity,
+    PurchaseRequestItemEntity,
+    PurchaseOrderEntity,
+    PurchaseOrderItemEntity,
+    GoodsReceiptEntity,
+    GoodsReceiptItemEntity,
 
     // path.join(__dirname, '../../../../modules/**/entities/*.entity.{ts,js}')
   ],

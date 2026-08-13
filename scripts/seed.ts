@@ -4,7 +4,7 @@
 //
 // Yang di-seed:
 //   - Superadmin  : superadmin@gmail.com / P@55w0rd
-//   - 7 role + 46 permission + mapping role_permission
+//   - 7 role + 65 permission + mapping role_permission
 //   - Holding PT Bima Empire, 2 anak perusahaan (Bengkel & Tambang)
 //   - 6 job position untuk PT Bengkel Mobil Sejahtera
 //   - 4 user demo (pimpinan, SA, mekanik, packman) + data employee
@@ -122,7 +122,15 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['purchase_request', 'create', 'own', 'Create purchase request'],
   ['purchase_request', 'read', 'own', 'Read own purchase request'],
   ['purchase_request', 'read', 'unit', 'Read all purchase requests in unit'],
-  ['purchase_request', 'update', 'own', 'Update own purchase request']
+  ['purchase_request', 'update', 'own', 'Update own purchase request'],
+  ['purchase_request', 'approve', 'unit', 'Approve purchase request'],
+  ['purchase_order', 'create', 'own', 'Create purchase order'],
+  ['purchase_order', 'read', 'own', 'Read own purchase order'],
+  ['purchase_order', 'read', 'unit', 'Read all purchase orders in unit'],
+  ['purchase_order', 'send', 'own', 'Send purchase order'],
+  ['goods_receipt', 'create', 'own', 'Create goods receipt (terima barang)'],
+  ['goods_receipt', 'read', 'own', 'Read own goods receipt'],
+  ['goods_receipt', 'read', 'unit', 'Read all goods receipts in unit']
 ]
 
 // ─── 4. MAPPING ROLE → PERMISSION (58, mengikuti data saat ini, duplicate dihapus) ───
@@ -166,7 +174,10 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['supplier', 'update', 'own'],
     ['supplier_price', 'create', 'own'], ['supplier_price', 'read', 'own'], ['supplier_price', 'update', 'own'],
     ['purchase_request', 'create', 'own'], ['purchase_request', 'read', 'unit'], ['purchase_request', 'read', 'own'],
-    ['purchase_request', 'update', 'own']
+    ['purchase_request', 'update', 'own'], ['purchase_request', 'approve', 'unit'],
+    ['purchase_order', 'create', 'own'], ['purchase_order', 'read', 'unit'], ['purchase_order', 'read', 'own'],
+    ['purchase_order', 'send', 'own'],
+    ['goods_receipt', 'create', 'own'], ['goods_receipt', 'read', 'unit'], ['goods_receipt', 'read', 'own']
   ]
 }
 
