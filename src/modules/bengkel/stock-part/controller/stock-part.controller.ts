@@ -6,6 +6,9 @@ import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plu
 import { BENGKEL_ROLES, PACKMAN_ROLES } from '../../../../infrastructure/plugins/auth'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
+// Baca stok: role bengkel + packman (packman kelola stok)
+const STOCK_READ_ROLES = [...BENGKEL_ROLES, ...PACKMAN_ROLES.filter((r) => !BENGKEL_ROLES.includes(r))]
+
 export const stockPartController = new Elysia()
   .decorate('stockPartService', new StockPartService(dataSource))
 
@@ -13,7 +16,7 @@ export const stockPartController = new Elysia()
   .get('/', async ({ query, stockPartService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, BENGKEL_ROLES)
+    guardRole(user, STOCK_READ_ROLES)
     if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
 
     const parts = await stockPartService.findAll(user.company_id, query.search, query.low_stock)
@@ -29,7 +32,7 @@ export const stockPartController = new Elysia()
   .get('/:id', async ({ params, stockPartService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, BENGKEL_ROLES)
+    guardRole(user, STOCK_READ_ROLES)
 
     const part = await stockPartService.findById(params.id, user.company_id)
     if (!part) throw new BusinessError('Part not found', StatusCode.NotFound)
@@ -44,7 +47,7 @@ export const stockPartController = new Elysia()
   .get('/:id/movements', async ({ params, stockPartService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, BENGKEL_ROLES)
+    guardRole(user, STOCK_READ_ROLES)
 
     const movements = await stockPartService.findMovements(params.id, user.company_id)
     return { data: movements }

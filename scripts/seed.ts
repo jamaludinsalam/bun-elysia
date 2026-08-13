@@ -4,10 +4,10 @@
 //
 // Yang di-seed:
 //   - Superadmin  : superadmin@gmail.com / P@55w0rd
-//   - 6 role + 40 permission + mapping role_permission (58)
+//   - 7 role + 46 permission + mapping role_permission
 //   - Holding PT Bima Empire, 2 anak perusahaan (Bengkel & Tambang)
-//   - 5 job position untuk PT Bengkel Mobil Sejahtera
-//   - 3 user demo (pimpinan, SA, mekanik) + data employee
+//   - 6 job position untuk PT Bengkel Mobil Sejahtera
+//   - 4 user demo (pimpinan, SA, mekanik, packman) + data employee
 //   - 2 customer, 2 vehicle, 1 job standard, 1 stock part
 
 import 'reflect-metadata'
@@ -60,7 +60,8 @@ const ROLES: { name: string; display_name: string; level: number; company_scope:
   { name: 'mekanik_supervisor', display_name: 'Kepala Mekanik', level: 4, company_scope: 'company' },
   { name: 'service_advisor_supervisor', display_name: 'Kepala Service Advisor', level: 4, company_scope: 'company' },
   { name: 'mekanik', display_name: 'Mekanik', level: 3, company_scope: 'company' },
-  { name: 'service_advisor', display_name: 'Service Advisor', level: 3, company_scope: 'company' }
+  { name: 'service_advisor', display_name: 'Service Advisor', level: 3, company_scope: 'company' },
+  { name: 'packman', display_name: 'Packman (Stok & Purchasing)', level: 3, company_scope: 'company' }
 ]
 
 // ─── 3. PERMISSION (40, mengikuti data saat ini) ───
@@ -104,7 +105,24 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['work_order', 'create', 'own', 'Create work order from SO'],
   ['work_order', 'read', 'own', 'Read assigned work order'],
   ['work_order', 'read', 'unit', 'Read all work orders in unit'],
-  ['work_order', 'update', 'own', 'Update work order progress']
+  ['work_order', 'update', 'own', 'Update work order progress'],
+  ['stock_part', 'create', 'own', 'Create stock part'],
+  ['stock_part', 'read', 'own', 'Read own stock part'],
+  ['stock_part', 'read', 'company', 'Read all stock parts in company'],
+  ['stock_part', 'update', 'own', 'Update own stock part'],
+  ['stock_part', 'stock_in', 'own', 'Stock in (tambah stok)'],
+  ['stock_part', 'stock_out', 'own', 'Stock out (kurangi stok)'],
+  ['supplier', 'create', 'own', 'Create supplier'],
+  ['supplier', 'read', 'own', 'Read own supplier'],
+  ['supplier', 'read', 'company', 'Read all suppliers in company'],
+  ['supplier', 'update', 'own', 'Update own supplier'],
+  ['supplier_price', 'create', 'own', 'Create supplier price list'],
+  ['supplier_price', 'read', 'own', 'Read own supplier price list'],
+  ['supplier_price', 'update', 'own', 'Update own supplier price list'],
+  ['purchase_request', 'create', 'own', 'Create purchase request'],
+  ['purchase_request', 'read', 'own', 'Read own purchase request'],
+  ['purchase_request', 'read', 'unit', 'Read all purchase requests in unit'],
+  ['purchase_request', 'update', 'own', 'Update own purchase request']
 ]
 
 // ─── 4. MAPPING ROLE → PERMISSION (58, mengikuti data saat ini, duplicate dihapus) ───
@@ -139,6 +157,16 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['dashboard', 'read', 'own'], ['estimation', 'create', 'own'], ['estimation', 'read', 'own'],
     ['estimation', 'update', 'own'], ['service_order', 'create', 'own'], ['service_order', 'delete', 'own'],
     ['service_order', 'read', 'own'], ['service_order', 'update', 'own']
+  ],
+  packman: [
+    ['dashboard', 'read', 'own'],
+    ['stock_part', 'create', 'own'], ['stock_part', 'read', 'company'], ['stock_part', 'read', 'own'],
+    ['stock_part', 'update', 'own'], ['stock_part', 'stock_in', 'own'], ['stock_part', 'stock_out', 'own'],
+    ['supplier', 'create', 'own'], ['supplier', 'read', 'company'], ['supplier', 'read', 'own'],
+    ['supplier', 'update', 'own'],
+    ['supplier_price', 'create', 'own'], ['supplier_price', 'read', 'own'], ['supplier_price', 'update', 'own'],
+    ['purchase_request', 'create', 'own'], ['purchase_request', 'read', 'unit'], ['purchase_request', 'read', 'own'],
+    ['purchase_request', 'update', 'own']
   ]
 }
 
@@ -164,6 +192,13 @@ const DEMO_USERS: { role: string; email: string; password: string; phone: string
     password: 'password123',
     phone: '081234000002',
     employee: { full_name: 'Dedi Kurniawan', nik: '3273010101010003', job_title: 'Mekanik', job_position: 'Mekanik' }
+  },
+  {
+    role: 'packman',
+    email: 'packman@gmail.com',
+    password: 'password123',
+    phone: '081234000004',
+    employee: { full_name: 'Slamet Riyadi', nik: '3273010101010005', job_title: 'Packman Gudang', job_position: 'Packman Gudang' }
   }
 ]
 
@@ -255,7 +290,8 @@ const JOB_POSITIONS = [
   { name: 'Service Advisor', code: 'SA', department: 'Workshop', level: 0 },
   { name: 'Kepala Mekanik', code: 'KM', department: 'Workshop', level: 0 },
   { name: 'Mekanik', code: 'KMA', department: 'Workshop', level: 0 },
-  { name: 'Kepala Bengkel Pusat', code: 'KBP', department: 'Workshop', level: 1 }
+  { name: 'Kepala Bengkel Pusat', code: 'KBP', department: 'Workshop', level: 1 },
+  { name: 'Packman Gudang', code: 'PKM', department: 'Gudang', level: 0 }
 ] as const
 
 async function ensureJobPositions(): Promise<Map<string, string>> {
@@ -339,6 +375,7 @@ async function main(): Promise<void> {
   await ensureRole('service_advisor_supervisor', 'Kepala Service Advisor', 4, null)
   await ensureRole('mekanik', 'Mekanik', 3, null)
   await ensureRole('service_advisor', 'Service Advisor', 3, null)
+  await ensureRole('packman', 'Packman (Stok & Purchasing)', 3, null)
 
   console.log('\n[3/7] Permission + mapping role→permission')
   const permMap = await ensurePermissions()
@@ -378,7 +415,7 @@ async function main(): Promise<void> {
 
   console.log('\n── Seeder selesai ──')
   console.log('Login superadmin: superadmin@gmail.com / P@55w0rd')
-  console.log('Login demo      : agus@gmail.com | sa@gmail.com | mekanik@gmail.com (password123)')
+  console.log('Login demo      : agus@gmail.com | sa@gmail.com | mekanik@gmail.com | packman@gmail.com (password123)')
 
   await dataSource.destroy()
   process.exit(0)

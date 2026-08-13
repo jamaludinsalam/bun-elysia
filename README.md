@@ -184,6 +184,8 @@ src/
 │   │   ├── service-order/
 │   │   ├── job-standard/
 │   │   ├── stock-part/
+│   │   ├── invoice-customer/
+│   │   ├── surat-jalan/
 │   │   └── bengkel.module.ts
 │   │
 │   ├── file-upload/
@@ -198,6 +200,7 @@ src/
 │   │
 │   ├── purchasing/
 │   │   ├── invoice-supplier/
+│   │   ├── supplier/
 │   │   └── purchasing.module.ts
 │   │
 └── index.ts
@@ -385,7 +388,9 @@ Bengkel
 ├── Vehicle
 ├── Service Order (work order end-to-end)
 ├── Job Standard (master pekerjaan + standard_minutes)
-└── Stock Part (master part + stock movements)
+├── Stock Part (master part + stock movements)
+├── Invoice Customer (tagihan dari order CLOSED, diskon + PPN)
+└── Surat Jalan (serah terima kendaraan saat lunas)
 ```
 
 ### Alur Service Order
@@ -464,6 +469,7 @@ Modul contoh integrasi file-upload.
 
 ```text
 Purchasing
+├── Supplier (master + daftar harga + riwayat harga)
 └── Invoice Supplier
     └── Payment Proof (bukti transfer, konteks payment_proof)
 ```
@@ -626,9 +632,14 @@ entities: [
   JobStandardEntity,
   PartEntity,
   StockMovementEntity,
+  InvoiceCustomerEntity,
+  SuratJalanEntity,
 
   FileUploadEntity,
   InvoiceSupplierEntity,
+  SupplierEntity,
+  SupplierPriceListEntity,
+  SupplierPriceHistoryEntity,
 ]
 ```
 
@@ -786,10 +797,10 @@ bun run seed
 Seeder bersifat **idempotent** (aman dijalankan berulang kali). Yang di-seed:
 
 * Superadmin global + assign role
-* 6 role (superadmin, pimpinan anak perusahaan, supervisor, mekanik, SA) + 40 permission + mapping role → permission
+* 7 role (superadmin, pimpinan anak perusahaan, supervisor, mekanik, SA, packman) + 46 permission + mapping role → permission
 * Holding `PT Bima Empire`, 2 anak perusahaan (Bengkel & Tambang)
-* 5 job position untuk PT Bengkel Mobil Sejahtera
-* 3 user demo + data employee
+* 6 job position untuk PT Bengkel Mobil Sejahtera
+* 4 user demo + data employee
 * Data master bengkel (customer, vehicle, job standard, stock part)
 
 ## Akun Demo
@@ -800,6 +811,7 @@ Seeder bersifat **idempotent** (aman dijalankan berulang kali). Yang di-seed:
 | pimpinan   | `agus@gmail.com`         | `password123` |
 | SA         | `sa@gmail.com`           | `password123` |
 | mekanik    | `mekanik@gmail.com`      | `password123` |
+| packman    | `packman@gmail.com`      | `password123` |
 
 Jalankan development server:
 
@@ -1020,6 +1032,7 @@ superadmin : superadmin@gmail.com / P@55w0rd
 pimpinan   : agus@gmail.com / password123
 SA         : sa@gmail.com / password123
 mekanik    : mekanik@gmail.com / password123
+packman    : packman@gmail.com / password123
 ```
 
 ---
