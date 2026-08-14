@@ -130,7 +130,17 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['purchase_order', 'send', 'own', 'Send purchase order'],
   ['goods_receipt', 'create', 'own', 'Create goods receipt (terima barang)'],
   ['goods_receipt', 'read', 'own', 'Read own goods receipt'],
-  ['goods_receipt', 'read', 'unit', 'Read all goods receipts in unit']
+  ['goods_receipt', 'read', 'unit', 'Read all goods receipts in unit'],
+  ['customer', 'read', 'own', 'Read own customer'],
+  ['customer', 'read', 'unit', 'Read all customers in unit'],
+  ['reminder', 'read', 'own', 'Read own reminder'],
+  ['cashflow', 'read', 'holding', 'Read cashflow holding'],
+  ['cashflow', 'read', 'company', 'Read cashflow company'],
+  ['reconciliation', 'read', 'own', 'Read daily cash reconciliation'],
+  ['payment', 'transfer', 'own', 'Transfer payment'],
+  ['attendance', 'read', 'own', 'Read attendance'],
+  ['payroll', 'read', 'own', 'Read payroll / slip gaji'],
+  ['performance', 'read', 'own', 'Read employee performance']
 ]
 
 // ─── 4. MAPPING ROLE → PERMISSION (58, mengikuti data saat ini, duplicate dihapus) ───
@@ -140,11 +150,15 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['employee', 'create', 'holding'], ['employee', 'read', 'holding'], ['job_position', 'create', 'holding'],
     ['job_position', 'read', 'holding'], ['permission', 'create', 'holding'], ['report', 'read', 'holding'],
     ['role', 'assign', 'holding'], ['role', 'create', 'holding'], ['user', 'create', 'holding'],
-    ['user', 'delete', 'holding'], ['user', 'read', 'holding'], ['user', 'update', 'holding']
+    ['user', 'delete', 'holding'], ['user', 'read', 'holding'], ['user', 'update', 'holding'],
+    ['customer', 'read', 'unit'], ['reminder', 'read', 'own'], ['cashflow', 'read', 'holding'],
+    ['reconciliation', 'read', 'own'], ['payment', 'transfer', 'own'],
+    ['attendance', 'read', 'own'], ['payroll', 'read', 'own'], ['performance', 'read', 'own']
   ],
   pimpinan_anak_perusahaan: [
     ['checklist', 'read', 'unit'], ['dashboard', 'read', 'company'], ['estimation', 'read', 'unit'],
-    ['report', 'read', 'company'], ['service_order', 'read', 'unit'], ['work_order', 'read', 'unit']
+    ['report', 'read', 'company'], ['service_order', 'read', 'unit'], ['work_order', 'read', 'unit'],
+    ['customer', 'read', 'unit'], ['reminder', 'read', 'own'], ['cashflow', 'read', 'company']
   ],
   mekanik_supervisor: [
     ['checklist', 'approve', 'unit'], ['checklist', 'read', 'unit'], ['dashboard', 'read', 'unit'],
@@ -158,13 +172,15 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
   ],
   mekanik: [
     ['checklist', 'read', 'own'], ['checklist', 'update', 'own'], ['dashboard', 'read', 'own'],
-    ['work_order', 'complete', 'own'], ['work_order', 'read', 'own'], ['work_order', 'update', 'own']
+    ['work_order', 'complete', 'own'], ['work_order', 'read', 'own'], ['work_order', 'update', 'own'],
+    ['customer', 'read', 'own']
   ],
   service_advisor: [
     ['checklist', 'create', 'own'], ['checklist', 'read', 'own'], ['checklist', 'update', 'own'],
     ['dashboard', 'read', 'own'], ['estimation', 'create', 'own'], ['estimation', 'read', 'own'],
     ['estimation', 'update', 'own'], ['service_order', 'create', 'own'], ['service_order', 'delete', 'own'],
-    ['service_order', 'read', 'own'], ['service_order', 'update', 'own']
+    ['service_order', 'read', 'own'], ['service_order', 'update', 'own'],
+    ['customer', 'read', 'own'], ['reminder', 'read', 'own']
   ],
   packman: [
     ['dashboard', 'read', 'own'],
