@@ -210,7 +210,7 @@ export class RoleService {
     const roles = assignments.map((cur) => {
       const level = Number(cur.role?.level ?? 0)
       const scope: 'holding' | 'company' | 'unit' | 'own' | 'none' =
-        level >= 10 ? 'holding' : level >= 5 ? 'company' : level >= 4 ? 'unit' : level >= 1 ? 'own' : 'none'
+        level >= 9 ? 'holding' : level >= 5 ? 'company' : level >= 4 ? 'unit' : level >= 1 ? 'own' : 'none'
       return {
         id: String(cur.role?.id ?? ''),
         name: String(cur.role?.name ?? ''),

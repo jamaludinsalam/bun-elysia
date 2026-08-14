@@ -56,7 +56,10 @@ const SUPERADMIN = {
 // ─── 2. ROLE (mengikuti data saat ini) ───
 const ROLES: { name: string; display_name: string; level: number; company_scope: 'global' | 'company' }[] = [
   { name: 'superadmin', display_name: 'Super Admin', level: 10, company_scope: 'global' },
+  { name: 'pimpinan_holding', display_name: 'Pimpinan Holding', level: 9, company_scope: 'global' },
   { name: 'pimpinan_anak_perusahaan', display_name: 'Pimpinan Anak Perusahaan', level: 5, company_scope: 'company' },
+  { name: 'finance', display_name: 'Finance / Kasir', level: 3, company_scope: 'company' },
+  { name: 'hrd_staff', display_name: 'HRD Staff', level: 3, company_scope: 'company' },
   { name: 'mekanik_supervisor', display_name: 'Kepala Mekanik', level: 4, company_scope: 'company' },
   { name: 'service_advisor_supervisor', display_name: 'Kepala Service Advisor', level: 4, company_scope: 'company' },
   { name: 'mekanik', display_name: 'Mekanik', level: 3, company_scope: 'company' },
@@ -92,6 +95,7 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['report', 'read', 'company', 'Read company reports'],
   ['role', 'assign', 'holding', 'Role assign holding'],
   ['role', 'create', 'holding', 'Role create holding'],
+  ['role', 'read', 'holding', 'Role read holding'],
   ['service_order', 'create', 'own', 'Create service order'],
   ['service_order', 'delete', 'own', 'Delete own service order'],
   ['service_order', 'read', 'own', 'Read own service order'],
@@ -136,11 +140,18 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['reminder', 'read', 'own', 'Read own reminder'],
   ['cashflow', 'read', 'holding', 'Read cashflow holding'],
   ['cashflow', 'read', 'company', 'Read cashflow company'],
+  ['cashflow', 'read', 'own', 'Read own cashflow'],
   ['reconciliation', 'read', 'own', 'Read daily cash reconciliation'],
   ['payment', 'transfer', 'own', 'Transfer payment'],
   ['attendance', 'read', 'own', 'Read attendance'],
   ['payroll', 'read', 'own', 'Read payroll / slip gaji'],
-  ['performance', 'read', 'own', 'Read employee performance']
+  ['performance', 'read', 'own', 'Read employee performance'],
+  ['employee', 'read', 'own', 'Read own employee'],
+  ['employee', 'read', 'company', 'Read all employees in company'],
+  ['job_position', 'read', 'own', 'Read own job position'],
+  ['report', 'read', 'own', 'Read own reports'],
+  ['invoice_supplier', 'read', 'own', 'Read own invoice supplier'],
+  ['invoice_supplier', 'read', 'unit', 'Read all invoice suppliers in unit']
 ]
 
 // ─── 4. MAPPING ROLE → PERMISSION (58, mengikuti data saat ini, duplicate dihapus) ───
@@ -152,8 +163,20 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['role', 'assign', 'holding'], ['role', 'create', 'holding'], ['user', 'create', 'holding'],
     ['user', 'delete', 'holding'], ['user', 'read', 'holding'], ['user', 'update', 'holding'],
     ['customer', 'read', 'unit'], ['reminder', 'read', 'own'], ['cashflow', 'read', 'holding'],
-    ['reconciliation', 'read', 'own'], ['payment', 'transfer', 'own'],
-    ['attendance', 'read', 'own'], ['payroll', 'read', 'own'], ['performance', 'read', 'own']
+    ['cashflow', 'read', 'company'], ['cashflow', 'read', 'own'], ['reconciliation', 'read', 'own'],
+    ['payment', 'transfer', 'own'], ['attendance', 'read', 'own'], ['payroll', 'read', 'own'],
+    ['performance', 'read', 'own'], ['role', 'read', 'holding'],
+    ['invoice_supplier', 'read', 'own'], ['invoice_supplier', 'read', 'unit'],
+    ['employee', 'read', 'own'], ['employee', 'read', 'company'],
+    ['job_position', 'read', 'own'], ['report', 'read', 'own']
+  ],
+  pimpinan_holding: [
+    ['company', 'read', 'holding'], ['dashboard', 'read', 'holding'], ['employee', 'read', 'holding'],
+    ['job_position', 'read', 'holding'], ['report', 'read', 'holding'], ['user', 'read', 'holding'],
+    ['role', 'read', 'holding'], ['cashflow', 'read', 'holding'],
+    ['customer', 'read', 'unit'], ['reminder', 'read', 'own'],
+    ['service_order', 'read', 'unit'], ['checklist', 'read', 'unit'], ['estimation', 'read', 'unit'],
+    ['work_order', 'read', 'unit']
   ],
   pimpinan_anak_perusahaan: [
     ['checklist', 'read', 'unit'], ['dashboard', 'read', 'company'], ['estimation', 'read', 'unit'],
@@ -194,6 +217,16 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['purchase_order', 'create', 'own'], ['purchase_order', 'read', 'unit'], ['purchase_order', 'read', 'own'],
     ['purchase_order', 'send', 'own'],
     ['goods_receipt', 'create', 'own'], ['goods_receipt', 'read', 'unit'], ['goods_receipt', 'read', 'own']
+  ],
+  finance: [
+    ['dashboard', 'read', 'own'], ['cashflow', 'read', 'own'], ['cashflow', 'read', 'company'],
+    ['reconciliation', 'read', 'own'], ['payment', 'transfer', 'own'], ['report', 'read', 'own'],
+    ['invoice_supplier', 'read', 'own'], ['invoice_supplier', 'read', 'unit']
+  ],
+  hrd_staff: [
+    ['dashboard', 'read', 'own'], ['employee', 'read', 'own'], ['employee', 'read', 'company'],
+    ['job_position', 'read', 'own'], ['attendance', 'read', 'own'], ['payroll', 'read', 'own'],
+    ['performance', 'read', 'own']
   ]
 }
 
@@ -226,6 +259,27 @@ const DEMO_USERS: { role: string; email: string; password: string; phone: string
     password: 'password123',
     phone: '081234000004',
     employee: { full_name: 'Slamet Riyadi', nik: '3273010101010005', job_title: 'Packman Gudang', job_position: 'Packman Gudang' }
+  },
+  {
+    role: 'finance',
+    email: 'finance@gmail.com',
+    password: 'password123',
+    phone: '081234000006',
+    employee: { full_name: 'Dewi Lestari', nik: '3273010101010006', job_title: 'Finance', job_position: 'Finance' }
+  },
+  {
+    role: 'hrd_staff',
+    email: 'hrd@gmail.com',
+    password: 'password123',
+    phone: '081234000007',
+    employee: { full_name: 'Sari Wulandari', nik: '3273010101010007', job_title: 'HRD Staff', job_position: 'HRD Staff' }
+  },
+  {
+    role: 'pimpinan_holding',
+    email: 'direktur@gmail.com',
+    password: 'password123',
+    phone: '081234000008',
+    employee: { full_name: 'Bambang Sutrisno', nik: '3273010101010008', job_title: 'Direktur Holding', job_position: 'Direktur Holding' }
   }
 ]
 
@@ -318,7 +372,10 @@ const JOB_POSITIONS = [
   { name: 'Kepala Mekanik', code: 'KM', department: 'Workshop', level: 0 },
   { name: 'Mekanik', code: 'KMA', department: 'Workshop', level: 0 },
   { name: 'Kepala Bengkel Pusat', code: 'KBP', department: 'Workshop', level: 1 },
-  { name: 'Packman Gudang', code: 'PKM', department: 'Gudang', level: 0 }
+  { name: 'Packman Gudang', code: 'PKM', department: 'Gudang', level: 0 },
+  { name: 'Finance', code: 'FIN', department: 'Finance', level: 0 },
+  { name: 'HRD Staff', code: 'HRD', department: 'HRD', level: 0 },
+  { name: 'Direktur Holding', code: 'DIR', department: 'Holding', level: 1 }
 ] as const
 
 async function ensureJobPositions(): Promise<Map<string, string>> {
@@ -397,12 +454,15 @@ async function main(): Promise<void> {
 
   console.log('\n[2/7] Role')
   await ensureRole('superadmin', 'Super Admin', 10, null)
+  await ensureRole('pimpinan_holding', 'Pimpinan Holding', 9, null)
   await ensureRole('pimpinan_anak_perusahaan', 'Pimpinan Anak Perusahaan', 5, null) // company di-assign setelah company dibuat
   await ensureRole('mekanik_supervisor', 'Kepala Mekanik', 4, null)
   await ensureRole('service_advisor_supervisor', 'Kepala Service Advisor', 4, null)
   await ensureRole('mekanik', 'Mekanik', 3, null)
   await ensureRole('service_advisor', 'Service Advisor', 3, null)
   await ensureRole('packman', 'Packman (Stok & Purchasing)', 3, null)
+  await ensureRole('finance', 'Finance / Kasir', 3, null)
+  await ensureRole('hrd_staff', 'HRD Staff', 3, null)
 
   console.log('\n[3/7] Permission + mapping role→permission')
   const permMap = await ensurePermissions()
@@ -432,7 +492,8 @@ async function main(): Promise<void> {
   for (const demo of DEMO_USERS) {
     const user = await ensureUser(demo.email, demo.password, demo.phone)
     const role = await roleService.roleRepo.findOne({ where: { name: demo.role } })
-    await roleService.assignRoleToUser({ company_id: companyBmsId, user_id: user.id, role_id: role!.id, is_primary: true })
+    const isHoldingRole = ['pimpinan_holding'].includes(demo.role)
+    await roleService.assignRoleToUser({ company_id: isHoldingRole ? null : companyBmsId, user_id: user.id, role_id: role!.id, is_primary: true })
     await ensureEmployee(user.id, demo.employee, jobPosMap)
     console.log(`  ✓ ${demo.email} → role ${demo.role}`)
   }
@@ -442,7 +503,7 @@ async function main(): Promise<void> {
 
   console.log('\n── Seeder selesai ──')
   console.log('Login superadmin: superadmin@gmail.com / P@55w0rd')
-  console.log('Login demo      : agus@gmail.com | sa@gmail.com | mekanik@gmail.com | packman@gmail.com (password123)')
+  console.log('Login demo      : agus@gmail.com (pimpinan) | direktur@gmail.com (holding) | sa@gmail.com | mekanik@gmail.com | packman@gmail.com | finance@gmail.com | hrd@gmail.com (password123)')
 
   await dataSource.destroy()
   process.exit(0)

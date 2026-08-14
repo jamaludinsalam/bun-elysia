@@ -5,7 +5,7 @@ import { EmployeeService } from '../service/employee.service'
 import { FileUploadService } from '../../../file-upload/service/file-upload.service'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
-import { HOLDING_ADMIN_ROLES } from '../../../../infrastructure/plugins/auth'
+import { BENGKEL_ROLES, COMPANY_ADMIN_ROLES, HOLDING_ADMIN_ROLES, UNIT_SUPERVISOR_ROLES } from '../../../../infrastructure/plugins/auth'
 
 export const employeeController = new Elysia()
   .decorate('employeeService', new EmployeeService(dataSource))
@@ -50,8 +50,9 @@ export const employeeController = new Elysia()
   // GET /identity/employees/
   .get('/', async ({ employeeService, fileUploadService, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardScope(user, 'holding')
-    guardRole(user, HOLDING_ADMIN_ROLES)
+    const roleAllowed = [...BENGKEL_ROLES]
+    guardScope(user, 'own')
+    guardRole(user, roleAllowed)
 
     const employees = await employeeService.findAll()
     // Sertakan photo_url per employee supaya frontend langsung bisa render foto
@@ -66,8 +67,9 @@ export const employeeController = new Elysia()
   // GET /identity/employees/:id
   .get('/:id', async ({ params, employeeService, fileUploadService, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardScope(user, 'holding')
-    guardRole(user, HOLDING_ADMIN_ROLES)
+    const roleAllowed = [...BENGKEL_ROLES]
+    guardScope(user, 'own')
+    guardRole(user, roleAllowed)
 
     const employee = await employeeService.findById(params.id)
     if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
@@ -83,8 +85,9 @@ export const employeeController = new Elysia()
   // PUT /identity/employees/:id/job-position
   .put('/:id/job-position', async ({ params, body, employeeService, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardScope(user, 'holding')
-    guardRole(user, HOLDING_ADMIN_ROLES)
+    const roleAllowed = [...BENGKEL_ROLES]
+    guardScope(user, 'own')
+    guardRole(user, roleAllowed)
 
     const employee = await employeeService.updateJobPosition(params.id, body)
     if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
@@ -103,8 +106,9 @@ export const employeeController = new Elysia()
   // GET /identity/employees/:id/position-history
   .get('/:id/position-history', async ({ params, employeeService, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardScope(user, 'holding')
-    guardRole(user, HOLDING_ADMIN_ROLES)
+    const roleAllowed = [...BENGKEL_ROLES]
+    guardScope(user, 'own')
+    guardRole(user, roleAllowed)
 
     const employee = await employeeService.findById(params.id)
     if (!employee) throw new BusinessError('Employee not found', StatusCode.NotFound)
