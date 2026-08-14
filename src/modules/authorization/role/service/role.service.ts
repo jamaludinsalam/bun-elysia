@@ -5,6 +5,7 @@ import { PermissionEntity } from '../entities/permission.entity'
 import { RolePermissionEntity } from '../entities/role-permission.entity'
 import { CompanyUserRoleEntity } from '../entities/company-user-role.entity'
 import { EmployeeEntity } from '../../../identity/employee/entities/employee.entity'
+import { FileUploadService } from '../../../file-upload/service/file-upload.service'
 
 export interface CreateRoleDto {
   company_id?: string | null | any
@@ -26,6 +27,7 @@ export class RoleService {
   private rolePermRepo: Repository<RolePermissionEntity>
   private curRepo: Repository<CompanyUserRoleEntity>
   private employeeRepo: Repository<EmployeeEntity>
+  private fileUploadService: FileUploadService
 
   constructor(dataSource: DataSource) {
     this.roleRepo = dataSource.getRepository(RoleEntity)
@@ -33,6 +35,7 @@ export class RoleService {
     this.rolePermRepo = dataSource.getRepository(RolePermissionEntity)
     this.curRepo = dataSource.getRepository(CompanyUserRoleEntity)
     this.employeeRepo = dataSource.getRepository(EmployeeEntity)
+    this.fileUploadService = new FileUploadService(dataSource)
   }
 
   // ─── Role CRUD ───
@@ -147,6 +150,7 @@ export class RoleService {
       job_position_name: string | null
       department: string | null
       hire_date: string | null
+      photo_url: string | null
     }
     roles: {
       id: string
@@ -189,7 +193,8 @@ export class RoleService {
           department: employee.job_position?.department ? String(employee.job_position.department) : null,
           hire_date: employee.hire_date
             ? new Date(employee.hire_date).toISOString().slice(0, 10)
-            : null
+            : null,
+          photo_url: await this.fileUploadService.getEntityPhotoUrl('employee_photo', employee.id)
         }
       : {
           id: null,
@@ -198,7 +203,8 @@ export class RoleService {
           job_position_id: null,
           job_position_name: null,
           department: null,
-          hire_date: null
+          hire_date: null,
+          photo_url: null
         }
 
     const roles = assignments.map((cur) => {
