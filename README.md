@@ -984,8 +984,8 @@ Contoh role bengkel:
 
 ## Cek Role & Permission User
 
-- `GET /identity/auth/me` — **cek sendiri** (login token aktif). Mengembalikan id, email, company_id, role, scope, daftar `roles[]` (dengan is_primary + company) dan `permissions[]` yang ter-agregat & deduplikasi dari semua role user (resource, action, scope).
-- `GET /authorization/roles/users/:userId/access` — **cek user lain** (HOLDING / superadmin). Ringkasan akses lengkap role + permission.
+- `GET /identity/auth/me` — **cek sendiri** (login token aktif). Mengembalikan id, email, company_id, role, scope, **employee aktif** (nama, job title, job position + department, hire_date), daftar `roles[]` (dengan is_primary + company) dan `permissions[]` yang ter-agregat & deduplikasi dari semua role user (resource, action, scope).
+- `GET /authorization/roles/users/:userId/access` — **cek user lain** (HOLDING / superadmin). Ringkasan akses lengkap role + permission + employee aktif.
 
 ---
 

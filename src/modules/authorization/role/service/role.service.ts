@@ -4,6 +4,7 @@ import { RoleEntity } from '../entities/role.entity'
 import { PermissionEntity } from '../entities/permission.entity'
 import { RolePermissionEntity } from '../entities/role-permission.entity'
 import { CompanyUserRoleEntity } from '../entities/company-user-role.entity'
+import { EmployeeEntity } from '../../../identity/employee/entities/employee.entity'
 
 export interface CreateRoleDto {
   company_id?: string | null | any
@@ -24,12 +25,14 @@ export class RoleService {
   public permRepo: Repository<PermissionEntity>
   private rolePermRepo: Repository<RolePermissionEntity>
   private curRepo: Repository<CompanyUserRoleEntity>
+  private employeeRepo: Repository<EmployeeEntity>
 
   constructor(dataSource: DataSource) {
     this.roleRepo = dataSource.getRepository(RoleEntity)
     this.permRepo = dataSource.getRepository(PermissionEntity)
     this.rolePermRepo = dataSource.getRepository(RolePermissionEntity)
     this.curRepo = dataSource.getRepository(CompanyUserRoleEntity)
+    this.employeeRepo = dataSource.getRepository(EmployeeEntity)
   }
 
   // ─── Role CRUD ───
@@ -130,11 +133,21 @@ export class RoleService {
   }
 
   /**
-   * Ringkasan akses user: semua role + permission ter-agregat (deduplikasi).
+   * Ringkasan akses user: semua role + permission ter-agregat (deduplikasi) +
+   * info employee aktif (jabatan sekarang).
    * Dipakai endpoint "cek role & permission user".
    */
   async getUserAccess(userId: string): Promise<{
     user_id: string
+    employee: {
+      id: string | null
+      full_name: string | null
+      job_title: string | null
+      job_position_id: string | null
+      job_position_name: string | null
+      department: string | null
+      hire_date: string | null
+    }
     roles: {
       id: string
       name: string
@@ -158,6 +171,35 @@ export class RoleService {
         }
       }
     })
+
+    // Employee aktif sekarang (jabatan terbaru)
+    const employee = await this.employeeRepo.findOne({
+      where: { user_id: userId, is_active: true },
+      relations: { job_position: true },
+      order: { hire_date: 'DESC' }
+    })
+
+    const employeeInfo = employee
+      ? {
+          id: String(employee.id),
+          full_name: String(employee.full_name ?? ''),
+          job_title: employee.job_title ? String(employee.job_title) : null,
+          job_position_id: employee.job_position_id ? String(employee.job_position_id) : null,
+          job_position_name: employee.job_position?.name ? String(employee.job_position.name) : null,
+          department: employee.job_position?.department ? String(employee.job_position.department) : null,
+          hire_date: employee.hire_date
+            ? new Date(employee.hire_date).toISOString().slice(0, 10)
+            : null
+        }
+      : {
+          id: null,
+          full_name: null,
+          job_title: null,
+          job_position_id: null,
+          job_position_name: null,
+          department: null,
+          hire_date: null
+        }
 
     const roles = assignments.map((cur) => {
       const level = Number(cur.role?.level ?? 0)
@@ -196,6 +238,7 @@ export class RoleService {
 
     return {
       user_id: userId,
+      employee: employeeInfo,
       roles,
       permissions: Array.from(permMap.values()).sort((a, b) =>
         a.resource.localeCompare(b.resource) || a.action.localeCompare(b.action)

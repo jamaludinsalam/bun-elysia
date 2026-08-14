@@ -24,6 +24,7 @@ export const authController = new Elysia()
         company_id: user.company_id || null,
         role: user.role,
         scope: user.scope,
+        employee: access.employee,
         roles: access.roles,
         permissions: access.permissions
       }

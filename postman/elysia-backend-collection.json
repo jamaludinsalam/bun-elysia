@@ -378,7 +378,7 @@
                 "me"
               ]
             },
-            "description": "Tujuan: cek role & permission user yang sedang login.\nAkses: LOGIN (token aktif).\nResponse: id, email, company_id, role, scope, roles[] (dengan is_primary & company), permissions[] (resource, action, scope — ter-agregat & deduplikasi dari semua role).\nCocok untuk mengecek hak akses akun sendiri."
+            "description": "Tujuan: cek role & permission user yang sedang login.\nAkses: LOGIN (token aktif).\nResponse: id, email, company_id, role, scope, employee (nama, job title, job position + department, hire_date), roles[] (dengan is_primary & company), permissions[] (resource, action, scope — ter-agregat & deduplikasi dari semua role).\nCocok untuk mengecek hak akses akun sendiri."
           },
           "response": []
         }
