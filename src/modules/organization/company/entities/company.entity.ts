@@ -23,6 +23,10 @@ export class CompanyEntity {
   @Column({ type: 'boolean', default: true })
   is_active: boolean
 
+  /** Object key logo company di MinIO (null = belum ada logo). */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  logo_url: string | null
+
   @Column({ type: 'uuid' })
   holding_id: string
 

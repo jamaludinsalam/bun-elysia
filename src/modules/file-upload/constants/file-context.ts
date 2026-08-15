@@ -56,6 +56,14 @@ export const FILE_CONTEXTS: Record<string, FileContextConfig> = {
     allowedExtensions: ['jpg', 'jpeg', 'png'],
     maxSizeBytes: 2 * 1024 * 1024, // 2 MB
   },
+
+  // Logo perusahaan (company / unit bisnis) — image only
+  company_logo: {
+    folder: 'companies',
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+    maxSizeBytes: 2 * 1024 * 1024, // 2 MB
+  },
 } as const
 
 export type UploadableType = keyof typeof FILE_CONTEXTS

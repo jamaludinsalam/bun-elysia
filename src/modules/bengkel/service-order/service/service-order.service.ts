@@ -201,6 +201,34 @@ export class ServiceOrderService {
     return saved
   }
 
+  // Update hasil/snapshot item checklist (mekanik mengisi hasil pemeriksaan)
+  async updateChecklistItem(
+    companyId: string,
+    orderId: string,
+    itemId: string,
+    dto: { result?: string; notes?: string },
+    checkedBy?: string
+  ): Promise<ChecklistItemEntity | null> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) throw new BusinessError('Order tidak ditemukan', StatusCode.NotFound)
+    if (!EDITABLE_STATUSES.includes(order.order_status)) {
+      throw new BusinessError('Checklist tidak bisa diubah pada status saat ini', StatusCode.BadRequest)
+    }
+
+    const item = await this.checklistRepo.findOne({
+      where: { id: itemId, service_order_id: orderId, company_id: companyId }
+    })
+    if (!item) return null
+
+    const changes: Partial<ChecklistItemEntity> = {}
+    if (dto.result !== undefined) changes.result = dto.result
+    if (dto.notes !== undefined) changes.notes = dto.notes
+    if (checkedBy) changes.checked_by = checkedBy
+
+    await this.checklistRepo.update(itemId, changes)
+    return this.checklistRepo.findOne({ where: { id: itemId } })
+  }
+
   // ─── Items ───
   async addItem(companyId: string, orderId: string, dto: CreateServiceOrderItemDto): Promise<ServiceOrderItemEntity> {
     const order = await this.getOrder(companyId, orderId)

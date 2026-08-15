@@ -72,9 +72,27 @@ export class SupplierService {
     return qb.orderBy('s.name', 'ASC').getMany()
   }
 
+  /** Untuk pimpinan_holding: semua supplier lintas company. */
+  async findAllAll(search?: string): Promise<SupplierEntity[]> {
+    const qb = this.supplierRepo.createQueryBuilder('s')
+      .where('s.is_active = true')
+    if (search) {
+      qb.andWhere('(s.name ILIKE :search OR s.code ILIKE :search)', { search: `%${search}%` })
+    }
+    return qb.orderBy('s.name', 'ASC').getMany()
+  }
+
   async findById(id: string, companyId: string): Promise<SupplierEntity | null> {
     return this.supplierRepo.findOne({
       where: { id, company_id: companyId },
+      relations: { price_lists: true }
+    })
+  }
+
+  /** Untuk pimpinan_holding: cari tanpa filter company. */
+  async findByIdAll(id: string): Promise<SupplierEntity | null> {
+    return this.supplierRepo.findOne({
+      where: { id },
       relations: { price_lists: true }
     })
   }
@@ -114,6 +132,16 @@ export class SupplierService {
     const supplier = await this.supplierRepo.findOne({ where: { id: supplierId, company_id: companyId } })
     if (!supplier) throw new BusinessError('Supplier tidak ditemukan', StatusCode.NotFound)
 
+    const prices = await this.priceRepo.find({
+      where: { supplier_id: supplierId, is_active: true },
+      order: { part_name: 'ASC' }
+    })
+    prices.forEach((p) => (p.unit_price = Number(p.unit_price)))
+    return prices
+  }
+
+  /** Untuk pimpinan_holding: daftar harga tanpa filter company. */
+  async listPricesAll(supplierId: string): Promise<SupplierPriceListEntity[]> {
     const prices = await this.priceRepo.find({
       where: { supplier_id: supplierId, is_active: true },
       order: { part_name: 'ASC' }
@@ -189,6 +217,14 @@ export class SupplierService {
   async priceHistory(supplierId: string, companyId: string): Promise<SupplierPriceHistoryEntity[]> {
     return this.historyRepo.find({
       where: { supplier_id: supplierId, company_id: companyId },
+      order: { created_at: 'DESC' }
+    })
+  }
+
+  /** Untuk pimpinan_holding: riwayat harga tanpa filter company. */
+  async priceHistoryAll(supplierId: string): Promise<SupplierPriceHistoryEntity[]> {
+    return this.historyRepo.find({
+      where: { supplier_id: supplierId },
       order: { created_at: 'DESC' }
     })
   }

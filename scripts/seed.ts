@@ -83,6 +83,7 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['employee', 'create', 'holding', 'Employee create holding'],
   ['employee', 'read', 'holding', 'Employee read holding'],
   ['estimation', 'approve', 'unit', 'Approve estimation (cross-SA or supervisor)'],
+  ['estimation', 'approve', 'own', 'Approve own estimation'],
   ['estimation', 'create', 'own', 'Create estimation'],
   ['estimation', 'read', 'own', 'Read own estimation'],
   ['estimation', 'read', 'unit', 'Read all estimations in unit'],
@@ -120,9 +121,11 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['supplier', 'read', 'own', 'Read own supplier'],
   ['supplier', 'read', 'company', 'Read all suppliers in company'],
   ['supplier', 'update', 'own', 'Update own supplier'],
+  ['supplier', 'delete', 'own', 'Delete (nonaktifkan) supplier'],
   ['supplier_price', 'create', 'own', 'Create supplier price list'],
   ['supplier_price', 'read', 'own', 'Read own supplier price list'],
   ['supplier_price', 'update', 'own', 'Update own supplier price list'],
+  ['supplier_price', 'delete', 'own', 'Delete (nonaktifkan) supplier price'],
   ['purchase_request', 'create', 'own', 'Create purchase request'],
   ['purchase_request', 'read', 'own', 'Read own purchase request'],
   ['purchase_request', 'read', 'unit', 'Read all purchase requests in unit'],
@@ -151,7 +154,9 @@ const PERMISSIONS: [resource: string, action: string, scope: string, description
   ['job_position', 'read', 'own', 'Read own job position'],
   ['report', 'read', 'own', 'Read own reports'],
   ['invoice_supplier', 'read', 'own', 'Read own invoice supplier'],
-  ['invoice_supplier', 'read', 'unit', 'Read all invoice suppliers in unit']
+  ['invoice_supplier', 'read', 'unit', 'Read all invoice suppliers in unit'],
+  ['invoice_supplier', 'create', 'own', 'Create invoice supplier'],
+  ['invoice_supplier', 'update', 'own', 'Upload bukti transfer invoice supplier']
 ]
 
 // ─── 4. MAPPING ROLE → PERMISSION (58, mengikuti data saat ini, duplicate dihapus) ───
@@ -167,8 +172,21 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['payment', 'transfer', 'own'], ['attendance', 'read', 'own'], ['payroll', 'read', 'own'],
     ['performance', 'read', 'own'], ['role', 'read', 'holding'],
     ['invoice_supplier', 'read', 'own'], ['invoice_supplier', 'read', 'unit'],
+    ['invoice_supplier', 'create', 'own'], ['invoice_supplier', 'update', 'own'],
+    ['supplier', 'create', 'own'], ['supplier', 'read', 'own'], ['supplier', 'read', 'company'],
+    ['supplier', 'update', 'own'], ['supplier', 'delete', 'own'],
+    ['supplier_price', 'create', 'own'], ['supplier_price', 'read', 'own'],
+    ['supplier_price', 'update', 'own'], ['supplier_price', 'delete', 'own'],
     ['employee', 'read', 'own'], ['employee', 'read', 'company'],
-    ['job_position', 'read', 'own'], ['report', 'read', 'own']
+    ['job_position', 'read', 'own'], ['report', 'read', 'own'],
+    ['service_order', 'create', 'own'], ['service_order', 'read', 'own'], ['service_order', 'read', 'unit'],
+    ['service_order', 'update', 'own'], ['service_order', 'delete', 'own'],
+    ['checklist', 'create', 'own'], ['checklist', 'read', 'own'], ['checklist', 'read', 'unit'],
+    ['checklist', 'update', 'own'], ['checklist', 'approve', 'unit'],
+    ['estimation', 'create', 'own'], ['estimation', 'read', 'own'], ['estimation', 'read', 'unit'],
+    ['estimation', 'update', 'own'], ['estimation', 'approve', 'unit'],
+    ['work_order', 'create', 'own'], ['work_order', 'read', 'own'], ['work_order', 'read', 'unit'],
+    ['work_order', 'update', 'own'], ['work_order', 'complete', 'own']
   ],
   pimpinan_holding: [
     ['company', 'read', 'holding'], ['dashboard', 'read', 'holding'], ['employee', 'read', 'holding'],
@@ -176,32 +194,64 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['role', 'read', 'holding'], ['cashflow', 'read', 'holding'],
     ['customer', 'read', 'unit'], ['reminder', 'read', 'own'],
     ['service_order', 'read', 'unit'], ['checklist', 'read', 'unit'], ['estimation', 'read', 'unit'],
-    ['work_order', 'read', 'unit']
+    ['work_order', 'read', 'unit'],
+    ['supplier', 'read', 'company'], ['supplier_price', 'read', 'own'],
+    ['invoice_supplier', 'read', 'unit']
   ],
   pimpinan_anak_perusahaan: [
     ['checklist', 'read', 'unit'], ['dashboard', 'read', 'company'], ['estimation', 'read', 'unit'],
     ['report', 'read', 'company'], ['service_order', 'read', 'unit'], ['work_order', 'read', 'unit'],
-    ['customer', 'read', 'unit'], ['reminder', 'read', 'own'], ['cashflow', 'read', 'company']
+    ['customer', 'read', 'unit'], ['reminder', 'read', 'own'], ['cashflow', 'read', 'company'],
+    ['stock_part', 'create', 'own'], ['stock_part', 'read', 'own'], ['stock_part', 'read', 'company'],
+    ['stock_part', 'update', 'own'], ['stock_part', 'stock_in', 'own'], ['stock_part', 'stock_out', 'own'],
+    ['supplier', 'create', 'own'], ['supplier', 'read', 'own'], ['supplier', 'read', 'company'],
+    ['supplier', 'update', 'own'], ['supplier', 'delete', 'own'],
+    ['supplier_price', 'create', 'own'], ['supplier_price', 'read', 'own'],
+    ['supplier_price', 'update', 'own'], ['supplier_price', 'delete', 'own'],
+    ['purchase_request', 'create', 'own'], ['purchase_request', 'read', 'own'], ['purchase_request', 'read', 'unit'],
+    ['purchase_request', 'update', 'own'], ['purchase_request', 'approve', 'unit'],
+    ['purchase_order', 'create', 'own'], ['purchase_order', 'read', 'own'], ['purchase_order', 'read', 'unit'],
+    ['purchase_order', 'send', 'own'],
+    ['goods_receipt', 'create', 'own'], ['goods_receipt', 'read', 'own'], ['goods_receipt', 'read', 'unit'],
+    ['invoice_supplier', 'read', 'own'], ['invoice_supplier', 'read', 'unit'],
+    ['invoice_supplier', 'create', 'own'], ['invoice_supplier', 'update', 'own'],
+    ['service_order', 'create', 'own'], ['service_order', 'read', 'own'], ['service_order', 'read', 'unit'],
+    ['service_order', 'update', 'own'], ['service_order', 'delete', 'own'],
+    ['checklist', 'create', 'own'], ['checklist', 'read', 'own'], ['checklist', 'read', 'unit'],
+    ['checklist', 'update', 'own'], ['checklist', 'approve', 'unit'],
+    ['estimation', 'create', 'own'], ['estimation', 'read', 'own'], ['estimation', 'read', 'unit'],
+    ['estimation', 'update', 'own'], ['estimation', 'approve', 'unit'],
+    ['work_order', 'create', 'own'], ['work_order', 'read', 'own'], ['work_order', 'read', 'unit'],
+    ['work_order', 'update', 'own'], ['work_order', 'complete', 'own']
   ],
   mekanik_supervisor: [
-    ['checklist', 'approve', 'unit'], ['checklist', 'read', 'unit'], ['dashboard', 'read', 'unit'],
-    ['estimation', 'read', 'unit'], ['work_order', 'read', 'unit'], ['work_order', 'update', 'own']
-  ],
-  service_advisor_supervisor: [
-    ['checklist', 'read', 'unit'], ['dashboard', 'read', 'unit'], ['estimation', 'approve', 'unit'],
-    ['estimation', 'create', 'own'], ['estimation', 'read', 'own'], ['estimation', 'read', 'unit'],
-    ['estimation', 'update', 'own'], ['report', 'read', 'unit'], ['service_order', 'create', 'own'],
-    ['service_order', 'read', 'unit'], ['service_order', 'read', 'own'], ['service_order', 'update', 'own']
+    ['checklist', 'create', 'own'], ['checklist', 'approve', 'unit'], ['checklist', 'read', 'unit'],
+    ['checklist', 'read', 'own'], ['checklist', 'update', 'own'],
+    ['dashboard', 'read', 'unit'],
+    ['estimation', 'read', 'unit'], ['work_order', 'create', 'own'], ['work_order', 'read', 'unit'],
+    ['work_order', 'read', 'own'], ['work_order', 'update', 'own'], ['work_order', 'complete', 'own'],
+    ['service_order', 'read', 'own'], ['service_order', 'read', 'unit']
   ],
   mekanik: [
     ['checklist', 'read', 'own'], ['checklist', 'update', 'own'], ['dashboard', 'read', 'own'],
     ['work_order', 'complete', 'own'], ['work_order', 'read', 'own'], ['work_order', 'update', 'own'],
-    ['customer', 'read', 'own']
+    ['customer', 'read', 'own'], ['service_order', 'read', 'own']
+  ],
+  service_advisor_supervisor: [
+    ['checklist', 'create', 'own'], ['checklist', 'read', 'own'], ['checklist', 'read', 'unit'],
+    ['checklist', 'update', 'own'], ['checklist', 'approve', 'unit'],
+    ['dashboard', 'read', 'unit'], ['estimation', 'approve', 'unit'],
+    ['estimation', 'create', 'own'], ['estimation', 'read', 'own'], ['estimation', 'read', 'unit'],
+    ['estimation', 'update', 'own'], ['report', 'read', 'unit'], ['service_order', 'create', 'own'],
+    ['service_order', 'read', 'unit'], ['service_order', 'read', 'own'], ['service_order', 'update', 'own'],
+    ['work_order', 'create', 'own'], ['work_order', 'read', 'own'], ['work_order', 'read', 'unit'],
+    ['work_order', 'update', 'own'], ['work_order', 'complete', 'own']
   ],
   service_advisor: [
     ['checklist', 'create', 'own'], ['checklist', 'read', 'own'], ['checklist', 'update', 'own'],
     ['dashboard', 'read', 'own'], ['estimation', 'create', 'own'], ['estimation', 'read', 'own'],
-    ['estimation', 'update', 'own'], ['service_order', 'create', 'own'], ['service_order', 'delete', 'own'],
+    ['estimation', 'update', 'own'], ['estimation', 'approve', 'own'], ['service_order', 'create', 'own'],
+    ['service_order', 'delete', 'own'],
     ['service_order', 'read', 'own'], ['service_order', 'update', 'own'],
     ['customer', 'read', 'own'], ['reminder', 'read', 'own']
   ],
@@ -210,18 +260,21 @@ const ROLE_PERMISSIONS: Record<string, [resource: string, action: string, scope:
     ['stock_part', 'create', 'own'], ['stock_part', 'read', 'company'], ['stock_part', 'read', 'own'],
     ['stock_part', 'update', 'own'], ['stock_part', 'stock_in', 'own'], ['stock_part', 'stock_out', 'own'],
     ['supplier', 'create', 'own'], ['supplier', 'read', 'company'], ['supplier', 'read', 'own'],
-    ['supplier', 'update', 'own'],
-    ['supplier_price', 'create', 'own'], ['supplier_price', 'read', 'own'], ['supplier_price', 'update', 'own'],
+    ['supplier', 'update', 'own'], ['supplier', 'delete', 'own'],
+    ['supplier_price', 'create', 'own'], ['supplier_price', 'read', 'own'],
+    ['supplier_price', 'update', 'own'], ['supplier_price', 'delete', 'own'],
     ['purchase_request', 'create', 'own'], ['purchase_request', 'read', 'unit'], ['purchase_request', 'read', 'own'],
     ['purchase_request', 'update', 'own'], ['purchase_request', 'approve', 'unit'],
     ['purchase_order', 'create', 'own'], ['purchase_order', 'read', 'unit'], ['purchase_order', 'read', 'own'],
     ['purchase_order', 'send', 'own'],
-    ['goods_receipt', 'create', 'own'], ['goods_receipt', 'read', 'unit'], ['goods_receipt', 'read', 'own']
+    ['goods_receipt', 'create', 'own'], ['goods_receipt', 'read', 'unit'], ['goods_receipt', 'read', 'own'],
+    ['invoice_supplier', 'read', 'own'], ['invoice_supplier', 'read', 'unit'], ['invoice_supplier', 'create', 'own']
   ],
   finance: [
     ['dashboard', 'read', 'own'], ['cashflow', 'read', 'own'], ['cashflow', 'read', 'company'],
     ['reconciliation', 'read', 'own'], ['payment', 'transfer', 'own'], ['report', 'read', 'own'],
-    ['invoice_supplier', 'read', 'own'], ['invoice_supplier', 'read', 'unit']
+    ['invoice_supplier', 'read', 'own'], ['invoice_supplier', 'read', 'unit'],
+    ['invoice_supplier', 'update', 'own']
   ],
   hrd_staff: [
     ['dashboard', 'read', 'own'], ['employee', 'read', 'own'], ['employee', 'read', 'company'],

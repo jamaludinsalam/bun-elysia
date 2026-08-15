@@ -268,7 +268,7 @@ export class AuthService {
 
   // ─── Helper ───
   private getScopeFromRoleLevel(level: number): string {
-    if (level >= 10) return 'holding'
+    if (level >= 9) return 'holding'
     if (level >= 5) return 'company'
     if (level >= 4) return 'unit'
     return 'own'

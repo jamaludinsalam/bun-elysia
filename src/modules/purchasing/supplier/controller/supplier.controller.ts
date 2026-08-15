@@ -2,8 +2,7 @@
 import { Elysia, t } from 'elysia'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import { SupplierService } from '../service/supplier.service'
-import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
-import { PACKMAN_ROLES } from '../../../../infrastructure/plugins/auth'
+import { guardAuth, guardScope, guardPermission } from '../../../../infrastructure/plugins/auth.guard'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
 export const supplierController = new Elysia()
@@ -13,11 +12,15 @@ export const supplierController = new Elysia()
   .get('/', async ({ query, supplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
-    if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
+    await guardPermission(user, 'supplier', 'read', 'own', dataSource)
 
-    const suppliers = await supplierService.findAll(user.company_id, query.search)
-    return { data: suppliers }
+    // pimpinan_holding: lihat semua supplier lintas company
+    if (user.scope === 'holding') {
+      return { data: await supplierService.findAllAll(query.search) }
+    }
+
+    if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
+    return { data: await supplierService.findAll(user.company_id, query.search) }
   }, {
     query: t.Object({
       search: t.Optional(t.String())
@@ -28,9 +31,11 @@ export const supplierController = new Elysia()
   .get('/:id', async ({ params, supplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier', 'read', 'own', dataSource)
 
-    const supplier = await supplierService.findById(params.id, user.company_id)
+    const supplier = user.scope === 'holding'
+      ? await supplierService.findByIdAll(params.id)
+      : await supplierService.findById(params.id, user.company_id!)
     if (!supplier) throw new BusinessError('Supplier tidak ditemukan', StatusCode.NotFound)
     return { data: supplier }
   }, {
@@ -41,7 +46,7 @@ export const supplierController = new Elysia()
   .post('/', async ({ body, supplierService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier', 'create', 'own', dataSource)
     if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
 
     const supplier = await supplierService.create({ ...body, company_id: user.company_id })
@@ -63,7 +68,8 @@ export const supplierController = new Elysia()
   .put('/:id', async ({ params, body, supplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier', 'update', 'own', dataSource)
+    if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
 
     const supplier = await supplierService.update(params.id, user.company_id, body)
     if (!supplier) throw new BusinessError('Supplier tidak ditemukan', StatusCode.NotFound)
@@ -86,7 +92,8 @@ export const supplierController = new Elysia()
   .delete('/:id', async ({ params, supplierService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier', 'delete', 'own', dataSource)
+    if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
 
     const deleted = await supplierService.remove(params.id, user.company_id)
     if (!deleted) throw new BusinessError('Supplier tidak ditemukan', StatusCode.NotFound)
@@ -102,9 +109,11 @@ export const supplierController = new Elysia()
   .get('/:id/prices', async ({ params, supplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier_price', 'read', 'own', dataSource)
 
-    const prices = await supplierService.listPrices(params.id, user.company_id)
+    const prices = user.scope === 'holding'
+      ? await supplierService.listPricesAll(params.id)
+      : await supplierService.listPrices(params.id, user.company_id!)
     return { data: prices }
   }, {
     params: t.Object({ id: t.String({ format: 'uuid' }) })
@@ -114,7 +123,8 @@ export const supplierController = new Elysia()
   .post('/:id/prices', async ({ params, body, supplierService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier_price', 'create', 'own', dataSource)
+    if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
 
     const price = await supplierService.createPrice({ ...body, supplier_id: params.id, company_id: user.company_id })
     set.status = 201
@@ -136,7 +146,8 @@ export const supplierController = new Elysia()
   .put('/:id/prices/:priceId', async ({ params, body, supplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier_price', 'update', 'own', dataSource)
+    if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
 
     const price = await supplierService.updatePrice(params.priceId, params.id, user.company_id, body, user.id)
     if (!price) throw new BusinessError('Harga tidak ditemukan', StatusCode.NotFound)
@@ -159,7 +170,8 @@ export const supplierController = new Elysia()
   .delete('/:id/prices/:priceId', async ({ params, supplierService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier_price', 'delete', 'own', dataSource)
+    if (!user.company_id) throw new BusinessError('User belum terhubung ke company. Assign role & login ulang.', StatusCode.Forbidden)
 
     const deleted = await supplierService.removePrice(params.priceId, params.id, user.company_id)
     if (!deleted) throw new BusinessError('Harga tidak ditemukan', StatusCode.NotFound)
@@ -173,9 +185,11 @@ export const supplierController = new Elysia()
   .get('/:id/prices/history', async ({ params, supplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'supplier_price', 'read', 'own', dataSource)
 
-    const history = await supplierService.priceHistory(params.id, user.company_id)
+    const history = user.scope === 'holding'
+      ? await supplierService.priceHistoryAll(params.id)
+      : await supplierService.priceHistory(params.id, user.company_id!)
     return { data: history }
   }, {
     params: t.Object({ id: t.String({ format: 'uuid' }) })

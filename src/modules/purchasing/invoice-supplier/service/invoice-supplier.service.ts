@@ -50,6 +50,13 @@ export class InvoiceSupplierService {
     return invoices
   }
 
+  /** Untuk pimpinan_holding: semua invoice supplier lintas company. */
+  async findAllAll(): Promise<InvoiceSupplierEntity[]> {
+    const invoices = await this.invoiceRepo.find({ order: { created_at: 'DESC' } })
+    invoices.forEach((i) => (i.amount = Number(i.amount)))
+    return invoices
+  }
+
   /**
    * Step 1-5 upload bukti transfer: invoice harus valid & milik company pemanggil,
    * baru meminta presigned PUT URL dari FileUploadService.
@@ -91,6 +98,23 @@ export class InvoiceSupplierService {
     for (const file of files) {
       // Generate presigned GET URL per file — tidak disimpan di DB
       const { url } = await this.fileUploadService.getPresignedGetUrl(file.id, { company_id: companyId, scope: 'company' })
+      proofs.push({
+        id: file.id,
+        original_filename: file.original_filename,
+        content_type: file.content_type,
+        size_bytes: file.size_bytes,
+        url,
+      })
+    }
+    return proofs
+  }
+
+  /** Untuk pimpinan_holding: list bukti tanpa filter company. */
+  async listPaymentProofsAll(invoiceId: string) {
+    const files = await this.fileUploadService.findForEntity('payment_proof', invoiceId)
+    const proofs = []
+    for (const file of files) {
+      const { url } = await this.fileUploadService.getPresignedGetUrl(file.id)
       proofs.push({
         id: file.id,
         original_filename: file.original_filename,

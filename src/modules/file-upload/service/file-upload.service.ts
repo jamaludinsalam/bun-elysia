@@ -255,6 +255,29 @@ export class FileUploadService {
   }
 
   /**
+   * Tandai file lain (selain yang baru dikonfirmasi) sebagai `superseded` saat
+   * file primer sebuah entity diganti (mis. logo company di-replace).
+   * File superseded tidak lagi dikembalikan `findForEntity`/`getEntityPhotoUrl`,
+   * dan object-nya dibersihkan oleh job file-upload-cleanup.
+   */
+  async supersedeEntityFiles(uploadableType: string, uploadableId: string, exceptId: string): Promise<number> {
+    const actives = await this.fileRepo.find({
+      where: { uploadable_type: uploadableType, uploadable_id: uploadableId, status: 'active' },
+    })
+    const toSupersede = actives.filter((f) => f.id !== exceptId)
+    if (toSupersede.length === 0) return 0
+
+    await this.fileRepo
+      .createQueryBuilder()
+      .update(FileUploadEntity)
+      .set({ status: 'superseded' })
+      .where('id IN (:...ids)', { ids: toSupersede.map((f) => f.id) })
+      .execute()
+
+    return toSupersede.length
+  }
+
+  /**
    * Ambil presigned GET URL untuk file "primer" sebuah entity (misal foto profile).
    * Dipakai supaya response GET detail entity langsung berisi photo_url — frontend tinggal render.
    * Mengembalikan null kalau belum ada file aktif.
@@ -307,8 +330,10 @@ export class FileUploadService {
 
   /**
    * Cleanup orphaned files:
-   * record `pending_confirmation` yang umurnya lebih dari batas (default 1 jam)
-   * → object di MinIO dihapus (kalau ada), record ditandai `deleted`.
+   * - record `pending_confirmation` yang umurnya lebih dari batas (default 1 jam)
+   *   → object di MinIO dihapus (kalau ada), record ditandai `deleted`.
+   * - record `superseded` (file lama yang sudah diganti, mis. logo company)
+   *   → object di MinIO dihapus, record ditandai `deleted`.
    */
   async cleanupExpiredPending(): Promise<number> {
     const cutoff = new Date(Date.now() - environment.storage.minio.pendingCleanupAfterHours * 3600_000)
@@ -331,7 +356,24 @@ export class FileUploadService {
       console.log(`[file-upload-cleanup] Menandai ${stale.length} upload pending kadaluarsa menjadi deleted`)
     }
 
-    return stale.length
+    // File superseded (diganti) juga dihapus object-nya — siapapun umurnya, karena
+    // sudah tidak lagi dirujuk sebagai file primer entity.
+    const superseded = await this.fileRepo.find({ where: { status: 'superseded' } })
+    for (const record of superseded) {
+      try {
+        await this.removeObject(record)
+      } catch (error) {
+        console.error(`[file-upload-cleanup] Gagal hapus object superseded ${record.object_key}:`, error)
+      }
+      record.status = 'deleted'
+      await this.fileRepo.save(record)
+    }
+
+    if (superseded.length > 0) {
+      console.log(`[file-upload-cleanup] Membersihkan ${superseded.length} file superseded (logo diganti)`)
+    }
+
+    return stale.length + superseded.length
   }
 
   /** Hapus object dari MinIO (best-effort — 404 dianggap sukses). */

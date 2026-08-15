@@ -2,8 +2,7 @@
 import { Elysia, t } from 'elysia'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import { InvoiceSupplierService } from '../service/invoice-supplier.service'
-import { guardAuth, guardRole } from '../../../../infrastructure/plugins/auth.guard'
-import { FINANCE_ROLES, PACKMAN_ROLES } from '../../../../infrastructure/plugins/auth'
+import { guardAuth, guardPermission } from '../../../../infrastructure/plugins/auth.guard'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
 export const invoiceSupplierController = new Elysia()
@@ -12,7 +11,12 @@ export const invoiceSupplierController = new Elysia()
   // GET /invoices-supplier
   .get('/', async ({ invoiceSupplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardRole(user, [...FINANCE_ROLES, ...PACKMAN_ROLES])
+    await guardPermission(user, 'invoice_supplier', 'read', 'own', dataSource)
+
+    // pimpinan_holding: lihat semua invoice supplier lintas company
+    if (user.scope === 'holding') {
+      return { data: await invoiceSupplierService.findAllAll() }
+    }
     if (!user.company_id) throw new BusinessError('User belum terhubung ke company.', StatusCode.Forbidden)
 
     return { data: await invoiceSupplierService.findAll(user.company_id) }
@@ -21,7 +25,7 @@ export const invoiceSupplierController = new Elysia()
   // POST /invoices-supplier
   .post('/', async ({ body, invoiceSupplierService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardRole(user, PACKMAN_ROLES)
+    await guardPermission(user, 'invoice_supplier', 'create', 'own', dataSource)
     if (!user.company_id) throw new BusinessError('User belum terhubung ke company.', StatusCode.Forbidden)
 
     const invoice = await invoiceSupplierService.create(user.company_id, body)
@@ -42,7 +46,7 @@ export const invoiceSupplierController = new Elysia()
   // → presigned PUT URL untuk upload bukti transfer langsung ke MinIO
   .post('/:id/payment-proof/presign', async ({ params, body, invoiceSupplierService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardRole(user, FINANCE_ROLES)
+    await guardPermission(user, 'invoice_supplier', 'update', 'own', dataSource)
     if (!user.company_id) throw new BusinessError('User belum terhubung ke company.', StatusCode.Forbidden)
 
     const result = await invoiceSupplierService.requestPaymentProofUpload(user.company_id, params.id, {
@@ -64,7 +68,7 @@ export const invoiceSupplierController = new Elysia()
   // → verifikasi HeadObject MinIO, status record jadi 'active'
   .post('/:id/payment-proof/:fileId/confirm', async ({ params, invoiceSupplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardRole(user, FINANCE_ROLES)
+    await guardPermission(user, 'invoice_supplier', 'update', 'own', dataSource)
     if (!user.company_id) throw new BusinessError('User belum terhubung ke company.', StatusCode.Forbidden)
 
     const record = await invoiceSupplierService.confirmPaymentProof(user.company_id, params.id, params.fileId)
@@ -80,7 +84,11 @@ export const invoiceSupplierController = new Elysia()
   // → list bukti transfer + presigned GET URL
   .get('/:id/payment-proof', async ({ params, invoiceSupplierService, ...ctx }) => {
     const user = await guardAuth(ctx)
-    guardRole(user, [...FINANCE_ROLES, ...PACKMAN_ROLES])
+    await guardPermission(user, 'invoice_supplier', 'read', 'own', dataSource)
+
+    if (user.scope === 'holding') {
+      return { data: await invoiceSupplierService.listPaymentProofsAll(params.id) }
+    }
     if (!user.company_id) throw new BusinessError('User belum terhubung ke company.', StatusCode.Forbidden)
 
     return { data: await invoiceSupplierService.listPaymentProofs(user.company_id, params.id) }

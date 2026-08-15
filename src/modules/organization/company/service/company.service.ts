@@ -59,6 +59,16 @@ export class CompanyService {
     return this.findById(id)
   }
 
+  async setLogoUrl(id: string, logoUrl: string): Promise<CompanyEntity | null> {
+    await this.repo.update(id, { logo_url: logoUrl })
+    return this.findById(id)
+  }
+
+  async clearLogoUrl(id: string): Promise<CompanyEntity | null> {
+    await this.repo.update(id, { logo_url: null })
+    return this.findById(id)
+  }
+
   async remove(id: string): Promise<void> {
     await this.repo.delete(id)
   }

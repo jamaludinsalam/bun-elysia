@@ -1,0 +1,248 @@
+{
+  "board": {
+    "name": "SIGMA ERP Bengkel - Backend & Frontend",
+    "desc": "Project management aplikasi bengkel. Backend: Bun + ElysiaJS + TypeORM. Frontend: Next.js + shadcn/ui."
+  },
+  "lists": [
+    {
+      "name": "Done - Backend",
+      "cards": [
+        {
+          "name": "[Backend] P0 Bengkel Chain (Customer, Vehicle, Job Standard, Stock Part, Service Order, Invoice Customer, Surat Jalan)",
+          "desc": "Rantai proses utama bengkel sudah lengkap: master data customer/vehicle, job standard, stock part + movement, service order full flow, invoice customer (PPN + diskon), surat jalan.",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] P1 Purchasing (PR → PO → GRN)",
+          "desc": "Purchase Request (create/approve), Purchase Order (create/send), Goods Receipt (terima barang + auto stock-in).",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Supplier & Supplier Price + Invoice Supplier",
+          "desc": "CRUD supplier, price list + history perubahan harga, invoice supplier + upload bukti transfer (presign→PUT→confirm). Path benar: /purchasing/invoices-supplier.",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] File Upload Module (MinIO Presigned)",
+          "desc": "Module reusable: presign, PUT langsung ke MinIO, confirm (HeadObject + whitelist), get url, moveFilesToCompany, cleanup job. Konteks: user_profile, employee_photo, invoice_supplier, payment_proof, company_logo.",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Auth & Identity (Login, User, Employee, Foto Profil)",
+          "desc": "Login/refresh/logout, /auth/me (roles+permissions+employee+photo_url), CRUD user & employee, mutasi + move foto antar company, upload foto profil (presign→confirm→url).",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Authorization (Role, Permission, getUserAccess)",
+          "desc": "CRUD role, assign role ke user, assign permission, endpoint cek role & permission user (/roles/users/:userId/access + /me). Scope mapping level>=9 holding.",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Organization (Holding, Company, Job Position)",
+          "desc": "Holding, Company (anak perusahaan), Job Position + hierarchy tree.",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Postman Collection",
+          "desc": "Collection 21 folder / 147 endpoint + script test login/refresh/logout.",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Refactor Guard Permission-Based (Supplier & Invoice Supplier)",
+          "desc": "Guard supplier & invoice-supplier diganti dari role-based ke permission-based. pimpinan_holding bisa read lintas company tapi tidak create/update/delete (403).",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Permission Lengkap Stok & Pembelian untuk Pimpinan Anak Perusahaan",
+          "desc": "pimpinan_anak_perusahaan kini akses penuh Stock Part, Supplier, Supplier Price, PR, PO, GRN, Invoice Supplier (create/read/update).",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Fix Bug Scope Holding (level>=9)",
+          "desc": "getScopeFromRoleLevel di auth.service.ts diubah level>=9 → holding (sebelumnya >=10), konsisten dengan role.service.ts.",
+          "labels": ["backend", "done"]
+        },
+        {
+          "name": "[Backend] Fitur Logo / Foto Perusahaan",
+          "desc": "Kolom logo_url di companies + migration. Konteks company_logo (jpeg/png/webp, 2MB). Endpoint presign/confirm/url/delete logo. Logo lama di-supersede lalu di-cleanup. Response Company menyertakan logo_url.",
+          "labels": ["backend", "done", "new-feature"]
+        }
+      ]
+    },
+    {
+      "name": "Frontend - Prompt Siap",
+      "cards": [
+        {
+          "name": "[Frontend] Prompt: Service Order",
+          "desc": "docs/prompt_frontend_service_order.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: Operasional Inti (Customer, Vehicle, Stock Part)",
+          "desc": "docs/prompt_frontend_operasional_inti.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: SDM & Akun (Employee, User/Role, Login/Profile)",
+          "desc": "docs/prompt_frontend_sdm_akun.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: Job Standard + Dropdown Search",
+          "desc": "docs/prompt_frontend_job_standard.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: Surat Jalan & Invoice Customer",
+          "desc": "docs/prompt_frontend_surat_jalan_invoice.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: Dashboard Workshop (role-based)",
+          "desc": "docs/prompt_frontend_dashboard.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: Purchasing (PR → PO → GRN)",
+          "desc": "docs/prompt_frontend_purchasing.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: Master Data & Anak Perusahaan",
+          "desc": "docs/prompt_frontend_master_data.md",
+          "labels": ["frontend", "prompt"]
+        },
+        {
+          "name": "[Frontend] Prompt: Supplier & Invoice Supplier",
+          "desc": "docs/prompt_frontend_supplier.md",
+          "labels": ["frontend", "prompt"]
+        }
+      ]
+    },
+    {
+      "name": "Frontend - Perlu Dibangun",
+      "cards": [
+        {
+          "name": "[Frontend] Setup Project Next.js + shadcn/ui",
+          "desc": "Next.js + TypeScript + shadcn/ui + TailwindCSS. Belum ada kode.",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Login & Profile (upload foto)",
+          "desc": "Eksekusi prompt_frontend_sdm_akun.md bagian Login/Profile.",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Service Order",
+          "desc": "Eksekusi prompt_frontend_service_order.md",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Operasional Inti (Customer, Vehicle, Stock Part)",
+          "desc": "Eksekusi prompt_frontend_operasional_inti.md",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Job Standard + Dropdown",
+          "desc": "Eksekusi prompt_frontend_job_standard.md",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Surat Jalan & Invoice Customer",
+          "desc": "Eksekusi prompt_frontend_surat_jalan_invoice.md",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Dashboard Workshop",
+          "desc": "Eksekusi prompt_frontend_dashboard.md",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Purchasing (PR → PO → GRN)",
+          "desc": "Eksekusi prompt_frontend_purchasing.md",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Bangun: Master Data & Anak Perusahaan (termasuk logo)",
+          "desc": "Eksekusi prompt_frontend_master_data.md + integrasi upload logo company (presign→PUT→confirm).",
+          "labels": ["frontend", "build", "new-feature"]
+        },
+        {
+          "name": "[Frontend] Bangun: Supplier & Invoice Supplier",
+          "desc": "Eksekusi prompt_frontend_supplier.md",
+          "labels": ["frontend", "build"]
+        },
+        {
+          "name": "[Frontend] Menunggu Endpoint Baru (Attendance, Payroll, dst.)",
+          "desc": "Screen untuk modul yang menunggu endpoint backend baru.",
+          "labels": ["frontend", "build"]
+        }
+      ]
+    },
+    {
+      "name": "Menunggu Backend - Belum Dibangun",
+      "cards": [
+        {
+          "name": "[Backend] Modul Attendance (Absensi)",
+          "desc": "Belum ada entity/endpoint. Permission & role sudah di-seed.",
+          "labels": ["backend"]
+        },
+        {
+          "name": "[Backend] Modul Payroll (Slip Gaji)",
+          "desc": "Belum ada entity/endpoint. Permission & role sudah di-seed.",
+          "labels": ["backend"]
+        },
+        {
+          "name": "[Backend] Modul Performance (Kinerja Mekanik)",
+          "desc": "Belum ada entity/endpoint. Data efficiency SO siap dipakai. Permission & role sudah di-seed.",
+          "labels": ["backend"]
+        },
+        {
+          "name": "[Backend] Modul Cash Flow & Rekonsiliasi Kas",
+          "desc": "Belum ada entity/endpoint. Permission & role sudah di-seed.",
+          "labels": ["backend"]
+        },
+        {
+          "name": "[Backend] Modul Reminder (Perawatan Berkala)",
+          "desc": "Belum ada entity/endpoint. Permission & role sudah di-seed.",
+          "labels": ["backend"]
+        },
+        {
+          "name": "[Backend] Modul Laporan",
+          "desc": "Ringkasan per unit, performa mekanik. Belum ada endpoint. Permission & role sudah di-seed.",
+          "labels": ["backend"]
+        },
+        {
+          "name": "[Backend] Transfer Pembayaran",
+          "desc": "Belum ada endpoint. Permission payment.transfer sudah di-seed.",
+          "labels": ["backend"]
+        }
+      ]
+    },
+    {
+      "name": "Ide / Diskusi - Belum Final",
+      "cards": [
+        {
+          "name": "[Backend] Kompresi Foto Profil (Original + Webp + Thumbnail)",
+          "desc": "Client-side kompresi → presign MinIO; 3 versi (original ≤1024px, webp ≤512px q80, thumbnail ≤160px q75). Butuh keputusan: Opsi A (3 uploadable_type) vs Opsi B (kolom variant). Izinkan image/webp di file-context.",
+          "labels": ["backend", "discussion"]
+        }
+      ]
+    },
+    {
+      "name": "Do Cek (mungkin tambahan)",
+      "cards": [
+        {
+          "name": "[Backend] Seed Idempotent + Demo Data",
+          "desc": "10 role, 83+ permission, superadmin + 8 user demo (password123), master data bengkel, company, job position. Idempotent — aman dijalankan ulang.",
+          "labels": ["backend", "check"]
+        },
+        {
+          "name": "[Backend] Fix Pre-existing TSC Errors",
+          "desc": "scripts/seed.ts (tuple scope string vs PermissionScope) & file-upload.service.ts (TS2769/TS2339 di method presign) — error lama, bukan dari perubahan terakhir.",
+          "labels": ["backend", "check"]
+        }
+      ]
+    }
+  ]
+}

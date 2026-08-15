@@ -3,7 +3,7 @@ import { Elysia, t } from 'elysia'
 import dataSource from '../../../../infrastructure/database/typeorm/postgres'
 import { ServiceOrderService } from '../service/service-order.service'
 import { InvoiceCustomerService } from '../../invoice-customer/service/invoice-customer.service'
-import { guardAuth, guardRole, guardScope } from '../../../../infrastructure/plugins/auth.guard'
+import { guardAuth, guardRole, guardScope, guardPermission } from '../../../../infrastructure/plugins/auth.guard'
 import { BENGKEL_ROLES, SA_ORDER_ROLES, WORKSHOP_ROLES, FINANCE_ROLES } from '../../../../infrastructure/plugins/auth'
 import { BusinessError, StatusCode } from '../../../../infrastructure/plugins/business-error'
 
@@ -88,11 +88,11 @@ export const serviceOrderController = new Elysia()
     })
   })
 
-  // POST /bengkel/service-orders/:id/checklist (Mekanik/SA)
+  // POST /bengkel/service-orders/:id/checklist (SA membuat checklist)
   .post('/:id/checklist', async ({ params, body, serviceOrderService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, WORKSHOP_ROLES)
+    await guardPermission(user, 'checklist', 'create', 'own', dataSource)
 
     const checklist = await serviceOrderService.addChecklist(user.company_id, params.id, body.items, user.id)
     set.status = 201
@@ -110,11 +110,31 @@ export const serviceOrderController = new Elysia()
     })
   })
 
-  // POST /bengkel/service-orders/:id/items (Mekanik/SA)
+  // PUT /bengkel/service-orders/:id/checklist/:itemId (Mekanik/SA mengisi hasil pemeriksaan)
+  .put('/:id/checklist/:itemId', async ({ params, body, serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    await guardPermission(user, 'checklist', 'update', 'own', dataSource)
+
+    const item = await serviceOrderService.updateChecklistItem(user.company_id, params.id, params.itemId, body, user.id)
+    if (!item) throw new BusinessError('Checklist item tidak ditemukan', StatusCode.NotFound)
+    return { data: item }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' }),
+      itemId: t.String({ format: 'uuid' })
+    }),
+    body: t.Object({
+      result: t.Optional(t.Union([t.Literal('OK'), t.Literal('NOT_OK'), t.Literal('NA')])),
+      notes: t.Optional(t.String())
+    })
+  })
+
+  // POST /bengkel/service-orders/:id/items (SA menyusun estimasi jasa/part)
   .post('/:id/items', async ({ params, body, serviceOrderService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, WORKSHOP_ROLES)
+    await guardPermission(user, 'estimation', 'create', 'own', dataSource)
 
     const item = await serviceOrderService.addItem(user.company_id, params.id, body)
     set.status = 201
@@ -134,11 +154,11 @@ export const serviceOrderController = new Elysia()
     })
   })
 
-  // PUT /bengkel/service-orders/:id/items/:itemId (Mekanik/SA)
+  // PUT /bengkel/service-orders/:id/items/:itemId (SA mengedit item estimasi)
   .put('/:id/items/:itemId', async ({ params, body, serviceOrderService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, WORKSHOP_ROLES)
+    await guardPermission(user, 'estimation', 'update', 'own', dataSource)
 
     const item = await serviceOrderService.updateItem(user.company_id, params.id, params.itemId, body)
     if (!item) throw new BusinessError('Item not found', StatusCode.NotFound)
@@ -158,11 +178,11 @@ export const serviceOrderController = new Elysia()
     })
   })
 
-  // DELETE /bengkel/service-orders/:id/items/:itemId (Mekanik/SA)
+  // DELETE /bengkel/service-orders/:id/items/:itemId (SA hapus item estimasi)
   .delete('/:id/items/:itemId', async ({ params, serviceOrderService, set, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, WORKSHOP_ROLES)
+    await guardPermission(user, 'estimation', 'update', 'own', dataSource)
 
     const deleted = await serviceOrderService.removeItem(user.company_id, params.id, params.itemId)
     if (!deleted) throw new BusinessError('Item not found', StatusCode.NotFound)
@@ -175,11 +195,11 @@ export const serviceOrderController = new Elysia()
     })
   })
 
-  // POST /bengkel/service-orders/:id/submit-estimate (SA)
+  // POST /bengkel/service-orders/:id/submit-estimate (SA — finalisasi estimasi)
   .post('/:id/submit-estimate', async ({ params, serviceOrderService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, SA_ORDER_ROLES)
+    await guardPermission(user, 'estimation', 'update', 'own', dataSource)
 
     const order = await serviceOrderService.submitEstimate(user.company_id, params.id)
     if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
@@ -190,11 +210,11 @@ export const serviceOrderController = new Elysia()
     })
   })
 
-  // POST /bengkel/service-orders/:id/approve (SA)
+  // POST /bengkel/service-orders/:id/approve (SA/SA_supervisor approve estimasi)
   .post('/:id/approve', async ({ params, serviceOrderService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, SA_ORDER_ROLES)
+    await guardPermission(user, 'estimation', 'approve', 'own', dataSource)
 
     const order = await serviceOrderService.approveEstimate(user.company_id, params.id, user.id)
     if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
@@ -205,11 +225,11 @@ export const serviceOrderController = new Elysia()
     })
   })
 
-  // POST /bengkel/service-orders/:id/customer-approve (SA)
+  // POST /bengkel/service-orders/:id/customer-approve (SA — konfirmasi customer atas estimasi)
   .post('/:id/customer-approve', async ({ params, serviceOrderService, ...ctx }) => {
     const user = await guardAuth(ctx)
     guardScope(user, 'own')
-    guardRole(user, SA_ORDER_ROLES)
+    await guardPermission(user, 'service_order', 'update', 'own', dataSource)
 
     const order = await serviceOrderService.customerApprove(user.company_id, params.id)
     if (!order) throw new BusinessError('Service order not found', StatusCode.NotFound)
