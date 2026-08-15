@@ -58,7 +58,7 @@ const t0 = performance.now();
 const APP_PORT = environment.appPort;
 const APP_MODE  = environment.env
 
-export default new Elysia() 
+const app = new Elysia()
             .use(ip({ headersFirst: true }))
             .trace(async ({ onHandle }) => {
                 onHandle(({ begin, onStop }) => {
@@ -138,5 +138,6 @@ ensureBucket().catch((error: any) =>
 
 const elapsed = performance.now() - t0;  
 // @ts-ignore      
-// logTree(app, APP_PORT, APP_MODE, elapsed)
+logTree(app, APP_PORT, APP_MODE, elapsed)
 
+export default app
