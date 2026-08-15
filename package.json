@@ -1,6 +1,7 @@
 {
   "name": "elysia-app",
   "version": "1.0.50",
+  "type": "module",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "NODE_ENV=production bun build --minify-whitespace --minify-syntax --target=bun --outfile ./dist/index.js src/index.ts",
