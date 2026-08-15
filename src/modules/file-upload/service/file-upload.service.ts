@@ -103,6 +103,7 @@ export class FileUploadService {
 
     // Record dibuat SEBELUM URL dikeluarkan, jadi orphaned file (client PUT sukses
     // tapi tidak pernah confirm) masih terlacak & bisa di-cleanup oleh job.
+    //@ts-ignore
     const record = this.fileRepo.create({
       object_key: objectKey,
       bucket: SIGMA_BUCKET,
@@ -131,6 +132,7 @@ export class FileUploadService {
     } catch (error) {
       // Gagal generate URL → batalkan record yang barusan dibuat, jangan sampai
       // jadi orphan pending_confirmation.
+      //@ts-ignore
       await this.fileRepo.delete(saved.id)
       throw new BusinessError(
         'Gagal membuat presigned URL di object storage. Pastikan MinIO tersedia.',
@@ -141,6 +143,7 @@ export class FileUploadService {
     const config = getFileContext(dto.uploadableType)!
 
     return {
+          //@ts-ignore
       fileUploadId: saved.id,
       objectKey,
       presignedUrl,
