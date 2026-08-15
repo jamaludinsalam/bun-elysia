@@ -22,6 +22,8 @@ import { VehicleEntity } from '../../../../modules/bengkel/vehicle/entities/vehi
 import { ServiceOrderEntity } from '../../../../modules/bengkel/service-order/entities/service-order.entity'
 import { ServiceOrderItemEntity } from '../../../../modules/bengkel/service-order/entities/service-order-item.entity'
 import { ChecklistItemEntity } from '../../../../modules/bengkel/service-order/entities/checklist-item.entity'
+import { ChecklistTemplateEntity } from '../../../../modules/bengkel/checklist-template/entities/checklist-template.entity'
+import { ChecklistTemplateItemEntity } from '../../../../modules/bengkel/checklist-template/entities/checklist-template-item.entity'
 import { FileUploadEntity } from '../../../../modules/file-upload/entities/file-upload.entity'
 import { InvoiceSupplierEntity } from '../../../../modules/purchasing/invoice-supplier/entities/invoice-supplier.entity'
 import { JobStandardEntity } from '../../../../modules/bengkel/job-standard/entities/job-standard.entity'
@@ -70,6 +72,8 @@ const dataSource = new DataSource({
     ServiceOrderEntity,
     ServiceOrderItemEntity,
     ChecklistItemEntity,
+    ChecklistTemplateEntity,
+    ChecklistTemplateItemEntity,
 
     FileUploadEntity,
 

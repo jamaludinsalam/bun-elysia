@@ -93,6 +93,48 @@ Response `data.data` = objek order + dua relasi array:
 - **`PUT /bengkel/service-orders/:id/checklist/:itemId`** *(endpoint baru)*
   Body: `{ result?: "OK"|"NOT_OK"|"NA", notes?: string }` → `data.data` = item ter-update. Hanya saat status editable.
 
+### Template checklist standar (otomatis saat buat SO)
+> Saat SA **membuat SO baru**, backend otomatis memuat item dari **template default** (`is_default=true`) milik company → SO langsung berstatus `CHECKLIST` dengan item standar terisi. SA tetap bisa menambah item manual dan/atau menambah item dari template lain.
+- **`GET /bengkel/service-orders/checklist-templates`** → `data.data` = array `{ id, name, code, is_default, is_active }`. Untuk dropdown "Tambah dari template".
+- **`POST /bengkel/service-orders/:id/checklist/load-template`** body `{ template_id }` → 201, `data.data` = array item checklist yang baru ditambahkan. Item template **menambah** daftar (tidak menghapus item manual). Validasi: SO masih `DRAFT`/`CHECKLIST`/`ESTIMATED`/`APPROVED`.
+- Template item di-checklist memiliki `template_item_id` (nullable). Item buatan manual: `template_item_id: null`.
+- **Manajemen template (CRUD)** — khusus **supervisor** (superadmin, Pimpinan Unit, Kepala SA, Kepala Mekanik), bukan SA biasa:
+  - `GET /bengkel/checklist-templates` → daftar template + `items[]` (`{ id, label, sort_order }`)
+  - `GET /bengkel/checklist-templates/:id`
+  - `POST /bengkel/checklist-templates` body `{ name, code?, is_default?, items?: [{ label }] }`
+  - `PUT /bengkel/checklist-templates/:id` body `{ name?, code?, is_default?, is_active? }`
+  - `DELETE /bengkel/checklist-templates/:id`
+  - `POST /bengkel/checklist-templates/:id/items` body `{ label, sort_order? }`
+  - `PUT /bengkel/checklist-templates/:id/items/:itemId` body `{ label?, sort_order?, is_active? }`
+  - `DELETE /bengkel/checklist-templates/:id/items/:itemId`
+
+### Foto evidence checklist item (opsional, banyak foto per item)
+> Setiap item checklist bisa dilampiri **banyak foto** (bukti kondisi, misal bumper lecet). Semua foto **opsional** — tidak ada item yang wajib difoto, bahkan saat `result=NOT_OK`. Flow 3 langkah:
+1. **`POST /uploads/presign`** body:
+   ```jsonc
+   { "filename": "bumper-lecet.png", "content_type": "image/png",
+     "uploadable_type": "checklist_photo", "uploadable_id": "<checklistItemId>" }
+   ```
+   → 201 `data.data` = `{ fileUploadId, objectKey, presignedUrl, expiresInSeconds, maxSizeBytes, allowedContentTypes }`. Konteks `checklist_photo`: hanya `image/jpeg|png|webp`, maks **5MB**.
+2. **Upload langsung** ke `presignedUrl` dengan `PUT` (header `Content-Type` sama). 200 = sukses.
+3. **`POST /uploads/:fileUploadId/confirm`** → `data.data.status = "active"`.
+
+### Checklist item dengan foto (di detail SO)
+Detail SO (`GET /bengkel/service-orders/:id`) kini menyertakan per item checklist:
+```jsonc
+{
+  "id": "uuid",
+  "label": "KM / Odometer",
+  "result": "OK",
+  "notes": null,
+  "template_item_id": "uuid | null",       // asal dari template standar
+  "photos": [                                // array foto aktif (sudah presigned GET URL)
+    { "id": "uuid", "url": "http://.../presigned-url" }
+  ]
+}
+```
+Foto yang gagal generate URL (object sudah terhapus) otomatis di-skip backend.
+
 ### Items (jasa & part)
 - `POST /bengkel/service-orders/:id/items`
   Body: `{ item_type: "service"|"part", description: string, qty?: number>=1, unit_price?: number>=0, standard_minutes?: number>=0, part_id?: uuid, notes?: string }` → 201
@@ -127,11 +169,14 @@ Backend mengembalikan HTTP status + body `{ success: false, data: null, error: {
 
 ### 3. Halaman Kerja Checklist Kendaraan (per SO)
 Header: `order_no`, badge `order_status`, info vehicle (plat, merk, model, tahun, warna) + customer, `complaint`.
+- **Item standar otomatis**: saat SO baru dibuka, daftar `checklist_items[]` sudah berisi item dari template default (mis. "KM / Odometer", "Level air radiator", "Tekanan angin ban", "Kondisi bumper depan", dst). SA tidak perlu mengetik manual untuk item standar.
 - **Form tambah checklist** (multi-item): input `label` (placeholder contoh: "Rem", "Ban", "Oli", "Kampas", "Filter"), dropdown `result` (OK/NOT_OK/NA), textarea `notes` (optional). Tombol "Tambah" append ke daftar sebelum submit → kirim array via `POST /:id/checklist`. **Hanya role dengan `checklist.create`**.
-- **Daftar checklist terisi** (`checklist_items[]`): tiap item tampilkan `label`, badge `result` berwarna (OK=green, NOT_OK=red, NA=gray), `notes`, nama `checked_by` bila ada.
-- **Ubah hasil** (per item): dropdown `result` + textarea `notes` inline → `PUT /:id/checklist/:itemId`. **Role dengan `checklist.update`** (termasuk mekanik). 
+- **Tambah dari template**: dropdown dari `GET /service-orders/checklist-templates` → pilih → `POST /:id/checklist/load-template`. Item template langsung masuk ke daftar (bisa diulang untuk template lain).
+- **Daftar checklist terisi** (`checklist_items[]`): tiap item tampilkan `label`, badge `result` berwarna (OK=green, NOT_OK=red, NA=gray), `notes`, nama `checked_by` bila ada, dan indikator item template (mis. ikon kecil + tooltip "standar") bila `template_item_id` terisi.
+- **Ubah hasil** (per item): dropdown `result` + textarea `notes` inline → `PUT /:id/checklist/:itemId`. **Role dengan `checklist.update`** (termasuk mekanik).
+- **Foto evidence per item** (opsional, semua role yang bisa edit item): tombol kamera/tambahkan foto pada tiap item → multi-file upload mengikuti flow **presign → PUT → confirm** (lihat endpoint di atas). Tampilkan preview thumbnail foto yang sudah ada (`item.photos[].url`); tiap foto punya tombol hapus (hapus = delete record, wajib konfirmasi). Semua foto opsional — jangan wajibkan, bahkan untuk NOT_OK. Akan tetapi untuk item `NOT_OK` tampilkan placeholder "Tambahkan foto bukti" (opsional).
 - Setelah item cukup → tombol **"Lanjut ke Estimasi"** yang mengarah ke halaman Estimasi SO tersebut (SO kini berstatus CHECKLIST).
-- Sembunyikan semua form saat status sudah `APPROVED`/`IN_PROGRESS`/dst (read-only).
+- Sembunyikan semua form saat status sudah `APPROVED`/`IN_PROGRESS`/dst (read-only); foto tetap tampil read-only (pakai URL presigned yang sudah tersedia, atau refresh detail saat kadaluarsa).
 
 ### 4. Halaman Kerja Estimasi Biaya (per SO)
 Header sama seperti bagian 3 + ringkasan status.
@@ -159,7 +204,8 @@ React + TypeScript + Vite, TailwindCSS, React Query (query key per SO + invalida
 ## Definisi "Done"
 1. Halaman Checklist Kendaraan menampilkan queue SO `DRAFT`/`CHECKLIST` yang mengarah ke halaman kerja checklist SO.
 2. Halaman Estimasi Biaya menampilkan queue SO `CHECKLIST`/`ESTIMATED` dengan tab Perlu Disusun / Menunggu Approve.
-3. Halaman kerja checklist: tambah multi-item & ubah hasil per item berjalan; form sesuai role (mekanik hanya update hasil).
-4. Halaman kerja estimasi: tambah/edit/hapus item, total otomatis, submit → approve → konfirmasi customer berjalan end-to-end.
-5. Akses dikontrol per role: mekanik gagal (403) saat submit/approve; holding read-only; SA & pimpinan berhasil penuh.
-6. Error backend tampil sebagai toast; state di-refresh setelah setiap aksi.
+3. Halaman kerja checklist: saat membuka SO baru, item standar template otomatis tampil; tambah item manual, tambah dari template, ubah hasil per item berjalan; form sesuai role (mekanik hanya update hasil).
+4. Foto evidence per item: upload multi-foto (presign → PUT → confirm) & preview berjalan; semua opsional; tampil read-only setelah status terkunci.
+5. Halaman kerja estimasi: tambah/edit/hapus item, total otomatis, submit → approve → konfirmasi customer berjalan end-to-end.
+6. Akses dikontrol per role: mekanik gagal (403) saat submit/approve; holding read-only; SA & pimpinan berhasil penuh.
+7. Error backend tampil sebagai toast; state di-refresh setelah setiap aksi.

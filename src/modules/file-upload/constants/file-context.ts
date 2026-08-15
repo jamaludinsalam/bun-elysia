@@ -64,6 +64,14 @@ export const FILE_CONTEXTS: Record<string, FileContextConfig> = {
     allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
     maxSizeBytes: 2 * 1024 * 1024, // 2 MB
   },
+
+  // Foto evidence item checklist kendaraan (bukti kondisi fisik) — image only, opsional
+  checklist_photo: {
+    folder: 'checklists',
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+    maxSizeBytes: 5 * 1024 * 1024, // 5 MB
+  },
 } as const
 
 export type UploadableType = keyof typeof FILE_CONTEXTS

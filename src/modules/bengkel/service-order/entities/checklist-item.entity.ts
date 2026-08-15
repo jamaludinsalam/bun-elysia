@@ -21,6 +21,10 @@ export class ChecklistItemEntity {
   @Column({ type: 'varchar', length: 100 })
   label: string
 
+  // Referensi asal item template standar (nullable untuk item manual)
+  @Column({ type: 'uuid', nullable: true })
+  template_item_id: string
+
   // 'OK' | 'NOT_OK' | 'NA'
   @Column({ type: 'varchar', length: 10, default: 'OK' })
   result: string

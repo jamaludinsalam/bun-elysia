@@ -9,6 +9,7 @@ import { bengkelJobStandardModule } from './job-standard/bengkel-job-standard.mo
 import { bengkelStockPartModule } from './stock-part/bengkel-stock-part.module'
 import { bengkelInvoiceCustomerModule } from './invoice-customer/bengkel-invoice-customer.module'
 import { bengkelSuratJalanModule } from './surat-jalan/bengkel-surat-jalan.module'
+import { bengkelChecklistTemplateModule } from './checklist-template/bengkel-checklist-template.module'
 
 export const bengkelModule = new Elysia({ prefix: '/bengkel' })
   .use(bengkelCustomerModule)      // → /bengkel/customers
@@ -18,3 +19,4 @@ export const bengkelModule = new Elysia({ prefix: '/bengkel' })
   .use(bengkelStockPartModule)     // → /bengkel/stock-parts
   .use(bengkelInvoiceCustomerModule) // → /bengkel/invoices-customer
   .use(bengkelSuratJalanModule)    // → /bengkel/surat-jalan
+  .use(bengkelChecklistTemplateModule) // → /bengkel/checklist-templates

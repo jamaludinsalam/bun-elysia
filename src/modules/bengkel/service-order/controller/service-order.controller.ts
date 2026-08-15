@@ -26,6 +26,15 @@ export const serviceOrderController = new Elysia()
     })
   })
 
+  // GET /bengkel/service-orders/checklist-templates (daftar template untuk dropdown)
+  .get('/checklist-templates', async ({ serviceOrderService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    await guardPermission(user, 'checklist', 'read', 'own', dataSource)
+
+    return { data: await serviceOrderService.listTemplates(user.company_id) }
+  })
+
   // GET /bengkel/service-orders/:id
   .get('/:id', async ({ params, serviceOrderService, ...ctx }) => {
     const user = await guardAuth(ctx)
@@ -85,6 +94,24 @@ export const serviceOrderController = new Elysia()
       mechanic_id: t.Optional(t.String({ format: 'uuid' })),
       complaint: t.Optional(t.String()),
       notes: t.Optional(t.String())
+    })
+  })
+
+    // POST /bengkel/service-orders/:id/checklist/load-template (SA pilih/ganti template standar)
+  .post('/:id/checklist/load-template', async ({ params, body, serviceOrderService, set, ...ctx }) => {
+    const user = await guardAuth(ctx)
+    guardScope(user, 'own')
+    await guardPermission(user, 'checklist', 'create', 'own', dataSource)
+
+    const checklist = await serviceOrderService.loadTemplateToOrder(user.company_id, params.id, body.template_id)
+    set.status = 201
+    return { data: checklist }
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    }),
+    body: t.Object({
+      template_id: t.String({ format: 'uuid' })
     })
   })
 

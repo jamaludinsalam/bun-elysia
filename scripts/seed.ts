@@ -25,6 +25,8 @@ import { CustomerEntity } from '../src/modules/bengkel/customer/entities/custome
 import { VehicleEntity } from '../src/modules/bengkel/vehicle/entities/vehicle.entity'
 import { JobStandardEntity } from '../src/modules/bengkel/job-standard/entities/job-standard.entity'
 import { PartEntity } from '../src/modules/bengkel/stock-part/entities/part.entity'
+import { ChecklistTemplateEntity } from '../src/modules/bengkel/checklist-template/entities/checklist-template.entity'
+import { ChecklistTemplateItemEntity } from '../src/modules/bengkel/checklist-template/entities/checklist-template-item.entity'
 import { PermissionEntity } from '../src/modules/authorization/role/entities/permission.entity'
 
 const authService = new AuthService()
@@ -41,6 +43,8 @@ const vehicleRepo = dataSource.getRepository(VehicleEntity)
 const jobStandardRepo = dataSource.getRepository(JobStandardEntity)
 const partRepo = dataSource.getRepository(PartEntity)
 const permRepo = dataSource.getRepository(PermissionEntity)
+const checklistTemplateRepo = dataSource.getRepository(ChecklistTemplateEntity)
+const checklistTemplateItemRepo = dataSource.getRepository(ChecklistTemplateItemEntity)
 
 const HIRE_DATE = new Date('2026-08-13')
 
@@ -458,6 +462,70 @@ async function ensureEmployee(userId: string, emp: { full_name: string; nik: str
   console.log(`  ✓ employee: ${emp.full_name}`)
 }
 
+// Item standar inspeksi kendaraan masuk — standar bengkel (bquick-style)
+const DEFAULT_CHECKLIST_TEMPLATE_NAME = 'Inspeksi Kendaraan Masuk'
+const DEFAULT_CHECKLIST_ITEMS = [
+  'KM / Odometer',
+  'Level minyak rem',
+  'Level air radiator',
+  'Level air wiper',
+  'Tekanan angin ban depan',
+  'Tekanan angin ban belakang',
+  'Kondisi ban (aus/retak/benjol)',
+  'Kondisi velg',
+  'Kondisi bumper depan',
+  'Kondisi bumper belakang',
+  'Kondisi kap mesin',
+  'Kondisi spion',
+  'Kondisi kaca (depan/samping/belakang)',
+  'Lampu depan (high/low)',
+  'Lampu senja & sein',
+  'Lampu rem & mundur',
+  'Klason / horn',
+  'Wiper depan',
+  'Kondisi jok & interior',
+  'AC (dingin / tidak)',
+  'Audio & kelistrikan aksesori',
+  'Power window',
+  'Kunci & central lock',
+  'Air aki',
+  'Kondisi bearing roda',
+  'Kebocoran oli (di bawah kendaraan)'
+]
+
+async function ensureChecklistTemplates(): Promise<void> {
+  for (const c of await companyRepo.find({ where: { type: 'bengkel' } })) {
+    let tpl = await checklistTemplateRepo.findOne({
+      where: { company_id: c.id, name: DEFAULT_CHECKLIST_TEMPLATE_NAME }
+    })
+    if (!tpl) {
+      tpl = await checklistTemplateRepo.save(checklistTemplateRepo.create({
+        company_id: c.id,
+        name: DEFAULT_CHECKLIST_TEMPLATE_NAME,
+        code: 'INS-STD',
+        is_default: true
+      }))
+      console.log(`  ✓ template checklist: ${DEFAULT_CHECKLIST_TEMPLATE_NAME} (${c.code})`)
+    } else if (!tpl.is_default) {
+      await checklistTemplateRepo.update(tpl.id, { is_default: true })
+    }
+
+    const itemCount = await checklistTemplateItemRepo.count({ where: { template_id: tpl.id } })
+    if (itemCount === 0) {
+      await checklistTemplateItemRepo.save(
+        DEFAULT_CHECKLIST_ITEMS.map((label, idx) =>
+          checklistTemplateItemRepo.create({
+            template_id: tpl.id,
+            label,
+            sort_order: idx + 1
+          })
+        )
+      )
+      console.log(`  ✓ ${DEFAULT_CHECKLIST_ITEMS.length} item checklist standar (${c.code})`)
+    }
+  }
+}
+
 async function ensureBengkelMasterData(): Promise<void> {
   const customer = await customerRepo.findOne({ where: { name: 'Budi Santoso', company_id: companyBmsId } })
   let customerId = customer?.id ?? ''
@@ -553,6 +621,7 @@ async function main(): Promise<void> {
 
   console.log('\n[7/7] Data master bengkel (customer, vehicle, job standard, part)')
   await ensureBengkelMasterData()
+  await ensureChecklistTemplates()
 
   console.log('\n── Seeder selesai ──')
   console.log('Login superadmin: superadmin@gmail.com / P@55w0rd')

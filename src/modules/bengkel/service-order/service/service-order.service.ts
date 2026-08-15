@@ -1,8 +1,11 @@
 // src/modules/bengkel/service-order/service/service-order.service.ts
-import { Repository, DataSource, Like, DeepPartial } from 'typeorm'
+import { Repository, DataSource, Like, DeepPartial, In } from 'typeorm'
 import { ServiceOrderEntity } from '../entities/service-order.entity'
 import { ServiceOrderItemEntity } from '../entities/service-order-item.entity'
 import { ChecklistItemEntity } from '../entities/checklist-item.entity'
+import { ChecklistTemplateEntity } from '../../checklist-template/entities/checklist-template.entity'
+import { ChecklistTemplateItemEntity } from '../../checklist-template/entities/checklist-template-item.entity'
+import { FileUploadEntity } from '../../../file-upload/entities/file-upload.entity'
 import { CustomerEntity } from '../../customer/entities/customer.entity'
 import { VehicleEntity } from '../../vehicle/entities/vehicle.entity'
 import { PartEntity } from '../../stock-part/entities/part.entity'
@@ -60,6 +63,9 @@ export class ServiceOrderService {
   private orderRepo: Repository<ServiceOrderEntity>
   private itemRepo: Repository<ServiceOrderItemEntity>
   private checklistRepo: Repository<ChecklistItemEntity>
+  private templateRepo: Repository<ChecklistTemplateEntity>
+  private templateItemRepo: Repository<ChecklistTemplateItemEntity>
+  private fileRepo: Repository<FileUploadEntity>
   private customerRepo: Repository<CustomerEntity>
   private vehicleRepo: Repository<VehicleEntity>
   private partRepo: Repository<PartEntity>
@@ -69,6 +75,9 @@ export class ServiceOrderService {
     this.orderRepo = dataSource.getRepository(ServiceOrderEntity)
     this.itemRepo = dataSource.getRepository(ServiceOrderItemEntity)
     this.checklistRepo = dataSource.getRepository(ChecklistItemEntity)
+    this.templateRepo = dataSource.getRepository(ChecklistTemplateEntity)
+    this.templateItemRepo = dataSource.getRepository(ChecklistTemplateItemEntity)
+    this.fileRepo = dataSource.getRepository(FileUploadEntity)
     this.customerRepo = dataSource.getRepository(CustomerEntity)
     this.vehicleRepo = dataSource.getRepository(VehicleEntity)
     this.partRepo = dataSource.getRepository(PartEntity)
@@ -111,7 +120,26 @@ export class ServiceOrderService {
       }
     })
     if (order) order.estimated_total = Number(order.estimated_total)
+
+    // Sertakan presigned URL foto evidence tiap checklist item (opsional).
+    if (order && order.checklist_items?.length) {
+      const itemIds = order.checklist_items.map((c) => c.id)
+      const photos = await this.getChecklistPhotos(itemIds, (objectKey, bucket) =>
+        this.presignGetUrl(objectKey, bucket)
+      )
+      ;(order as any).checklist_items.forEach((item: any) => {
+        item.photos = photos[item.id] ?? []
+      })
+    }
+
     return order
+  }
+
+  // Presigned GET URL — helper kecil untuk foto checklist
+  private async presignGetUrl(objectKey: string, bucket: string): Promise<string> {
+    const { minioClient } = await import('../../../../infrastructure/storage/minio')
+    const { environment } = await import('../../../../config/environtment.constant')
+    return minioClient.presignedGetObject(bucket, objectKey, environment.storage.minio.presignedGetExpires)
   }
 
   // ─── Create (Intake) ───
@@ -147,6 +175,17 @@ export class ServiceOrderService {
 
     const order = this.orderRepo.create(data)
     const saved = await this.orderRepo.save(order)
+
+    // Auto-load template checklist default company (jika ada) → SO langsung punya
+    // standar baku yang harus diisi. Status naik DRAFT → CHECKLIST.
+    const defaultTemplate = await this.templateRepo.findOne({
+      where: { company_id: dto.company_id, is_default: true, is_active: true }
+    })
+    if (defaultTemplate) {
+      await this.loadTemplateToOrder(dto.company_id, saved.id, defaultTemplate.id)
+    } else {
+      await this.orderRepo.update(saved.id, { order_status: 'CHECKLIST' })
+    }
 
     const result = await this.findById(dto.company_id, saved.id)
     if (!result) {
@@ -199,6 +238,91 @@ export class ServiceOrderService {
     }
 
     return saved
+  }
+
+  // Muat item standar dari template ke SO. Menambah (bukan replace) — item manual tetap.
+  async loadTemplateToOrder(companyId: string, orderId: string, templateId: string): Promise<ChecklistItemEntity[]> {
+    const order = await this.getOrder(companyId, orderId)
+    if (!order) throw new BusinessError('Order tidak ditemukan', StatusCode.NotFound)
+    if (!EDITABLE_STATUSES.includes(order.order_status)) {
+      throw new BusinessError('Checklist tidak bisa diubah pada status saat ini', StatusCode.BadRequest)
+    }
+
+    const template = await this.templateRepo.findOne({
+      where: { id: templateId, company_id: companyId, is_active: true }
+    })
+    if (!template) throw new BusinessError('Template checklist tidak ditemukan', StatusCode.NotFound)
+
+    const items = await this.templateItemRepo.find({
+      where: { template_id: templateId, is_active: true },
+      order: { sort_order: 'ASC', created_at: 'ASC' }
+    })
+    if (items.length === 0) throw new BusinessError('Template belum memiliki item', StatusCode.BadRequest)
+
+    const entities = items.map((i) =>
+      this.checklistRepo.create({
+        company_id: companyId,
+        service_order_id: orderId,
+        label: i.label,
+        result: 'OK',
+        template_item_id: i.id
+      })
+    )
+
+    const saved = await this.checklistRepo.save(entities)
+
+    if (order.order_status === 'DRAFT') {
+      await this.orderRepo.update(orderId, { order_status: 'CHECKLIST' })
+    }
+
+    return saved
+  }
+
+  // Daftar template yang tersedia untuk company (untuk UI "ganti template")
+  async listTemplates(companyId: string): Promise<ChecklistTemplateEntity[]> {
+    return this.templateRepo.find({
+      where: { company_id: companyId, is_active: true },
+      order: { name: 'ASC' }
+    })
+  }
+
+  // List foto evidence sebuah checklist item (uploadable_type = 'checklist_photo')
+  async listItemPhotos(checklistItemId: string, companyId: string): Promise<FileUploadEntity[]> {
+    const files = await this.fileRepo.find({
+      where: { uploadable_type: 'checklist_photo', uploadable_id: checklistItemId, status: 'active' },
+      order: { created_at: 'ASC' }
+    })
+    return files
+  }
+
+  // Ambil presigned GET URL untuk semua foto aktif milik checklist items
+  async getChecklistPhotos(
+    checklistItemIds: string[],
+    getPresigned: (objectKey: string, bucket: string) => Promise<string>
+  ): Promise<Record<string, { id: string; url: string }[]>> {
+    const result: Record<string, { id: string; url: string }[]> = {}
+    if (checklistItemIds.length === 0) return result
+
+    const files = await this.fileRepo.find({
+      where: {
+        uploadable_type: 'checklist_photo',
+        uploadable_id: In(checklistItemIds),
+        status: 'active'
+      },
+      order: { created_at: 'ASC' }
+    })
+
+    for (const f of files) {
+      try {
+        const url = await getPresigned(f.object_key, f.bucket)
+        if (!result[f.uploadable_id]) result[f.uploadable_id] = []
+        result[f.uploadable_id].push({ id: f.id, url })
+      } catch {
+        // skip file yang gagal generate URL (mungkin object sudah terhapus)
+      }
+    }
+
+    return result
   }
 
   // Update hasil/snapshot item checklist (mekanik mengisi hasil pemeriksaan)
