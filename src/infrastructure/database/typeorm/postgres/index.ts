@@ -43,12 +43,26 @@ import { GoodsReceiptItemEntity } from '../../../../modules/purchasing/goods-rec
 
 const dataSource = new DataSource({
   type: 'postgres',
-  // url: process.env.POSTGRES_URL,
-  host: environment.database.postgres.host,
-  port: Number(environment.database.postgres.port),
-  username: environment.database.postgres.username,
-  password: environment.database.postgres.password,
-  database: environment.database.postgres.name,
+  // // url: process.env.POSTGRES_URL,
+  // host: environment.database.postgres.host,
+  // port: Number(environment.database.postgres.port),
+  // username: environment.database.postgres.username,
+  // password: environment.database.postgres.password,
+  // database: environment.database.postgres.name,
+  ...(process.env.NODE_ENV === 'production' || process.env.POSTGRES_URL
+  ? { 
+      url: process.env.POSTGRES_URL,
+      // Aktifkan SSL untuk production (biasanya wajib di Vercel/Neon/Render)
+      ssl: { rejectUnauthorized: false } 
+    }
+  : {
+      // Menggunakan detail host & port untuk development
+      host: environment.database.postgres.host,
+      port: Number(environment.database.postgres.port),
+      username: environment.database.postgres.username,
+      password: environment.database.postgres.password,
+      database: environment.database.postgres.name,
+    }),
   
   entities: [
     UserEntity,
@@ -102,7 +116,8 @@ const dataSource = new DataSource({
   migrations: [
     path.join(__dirname, '..', '..', 'migrations/*{.ts,.js}'),
   ],
-  synchronize: environment.env === 'development',
+  // synchronize: environment.env === 'development',
+  synchronize: true,
   logging: false,
   // logging: environment.env === 'development',
     // Performance
