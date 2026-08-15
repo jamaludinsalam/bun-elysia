@@ -10,6 +10,7 @@ import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateCol
  * Kolom `status`:
  *   - pending_confirmation : presigned URL sudah dibuat, client belum upload/konfirmasi
  *   - active               : sudah terverifikasi HeadObject di MinIO
+ *   - inactive             : dihapus user (DELETE /uploads/:id) — object sudah dihapus dari MinIO
  *   - deleted              : sudah dihapus / gagal verifikasi / di-cleanup
  */
 @Entity('file_uploads')
@@ -43,7 +44,7 @@ export class FileUploadEntity {
   @Column({ type: 'uuid' })
   uploadable_id: string
 
-  /** pending_confirmation | active | deleted */
+  /** pending_confirmation | active | inactive | deleted | superseded */
   @Column({ type: 'varchar', length: 30, default: 'pending_confirmation' })
   status: string
 

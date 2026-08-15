@@ -135,10 +135,13 @@ export class ServiceOrderService {
     return order
   }
 
-  // Presigned GET URL — helper kecil untuk foto checklist
+  // Presigned GET URL — helper kecil untuk foto checklist.
+  // Verifikasi object masih ada di MinIO; kalau sudah terhapus, lempar error agar
+  // getChecklistPhotos otomatis skip file tersebut (photos[] hanya berisi yang valid).
   private async presignGetUrl(objectKey: string, bucket: string): Promise<string> {
     const { minioClient } = await import('../../../../infrastructure/storage/minio')
     const { environment } = await import('../../../../config/environtment.constant')
+    await minioClient.statObject(bucket, objectKey)
     return minioClient.presignedGetObject(bucket, objectKey, environment.storage.minio.presignedGetExpires)
   }
 

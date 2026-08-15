@@ -119,6 +119,9 @@ Response `data.data` = objek order + dua relasi array:
 2. **Upload langsung** ke `presignedUrl` dengan `PUT` (header `Content-Type` sama). 200 = sukses.
 3. **`POST /uploads/:fileUploadId/confirm`** → `data.data.status = "active"`.
 
+- **Hapus foto**: **`DELETE /uploads/:fileUploadId`** (tanpa body). Soft-delete + object di MinIO ikut dihapus. Hanya file `active` yang bisa dihapus (`pending_confirmation` → 409 "File belum dikonfirmasi."). Idempotent — file yang sudah non-active tetap sukses. Efek: foto hilang dari `photos[]` detail SO dan `GET /uploads/:id/url` langsung 404. Akses hanya untuk user company yang sama (holding boleh semua).
+- **Preview foto**: **`GET /uploads/:fileUploadId/url`** → `data.data = { url, expires_in_seconds, file }`. 404 kalau file non-active/object sudah terhapus. 403 untuk user company lain.
+
 ### Checklist item dengan foto (di detail SO)
 Detail SO (`GET /bengkel/service-orders/:id`) kini menyertakan per item checklist:
 ```jsonc
@@ -205,7 +208,7 @@ React + TypeScript + Vite, TailwindCSS, React Query (query key per SO + invalida
 1. Halaman Checklist Kendaraan menampilkan queue SO `DRAFT`/`CHECKLIST` yang mengarah ke halaman kerja checklist SO.
 2. Halaman Estimasi Biaya menampilkan queue SO `CHECKLIST`/`ESTIMATED` dengan tab Perlu Disusun / Menunggu Approve.
 3. Halaman kerja checklist: saat membuka SO baru, item standar template otomatis tampil; tambah item manual, tambah dari template, ubah hasil per item berjalan; form sesuai role (mekanik hanya update hasil).
-4. Foto evidence per item: upload multi-foto (presign → PUT → confirm) & preview berjalan; semua opsional; tampil read-only setelah status terkunci.
+4. Foto evidence per item: upload multi-foto (presign → PUT → confirm), preview (`GET /uploads/:id/url`), dan hapus (`DELETE /uploads/:id`) berjalan; semua opsional; foto yang dihapus langsung hilang dari daftar; tampil read-only setelah status terkunci.
 5. Halaman kerja estimasi: tambah/edit/hapus item, total otomatis, submit → approve → konfirmasi customer berjalan end-to-end.
 6. Akses dikontrol per role: mekanik gagal (403) saat submit/approve; holding read-only; SA & pimpinan berhasil penuh.
 7. Error backend tampil sebagai toast; state di-refresh setelah setiap aksi.

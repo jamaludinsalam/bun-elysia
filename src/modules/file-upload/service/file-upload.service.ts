@@ -232,9 +232,16 @@ export class FileUploadService {
   async getPresignedGetUrl(id: string, actor?: { company_id?: string; scope?: string }): Promise<{ url: string; record: FileUploadEntity }> {
     const record = actor ? await this.getRecordForActor(id, actor) : await this.fileRepo.findOne({ where: { id } })
 
-    if (!record) throw new BusinessError('Record upload tidak ditemukan', StatusCode.NotFound)
+    if (!record) throw new BusinessError('File tidak ditemukan.', StatusCode.NotFound)
     if (record.status !== 'active') {
-      throw new BusinessError(`Upload belum aktif (status: ${record.status})`, StatusCode.Conflict)
+      throw new BusinessError('File tidak ditemukan.', StatusCode.NotFound)
+    }
+
+    // Verifikasi object BENAR-BENAR ada di MinIO — object sudah terhapus dianggap tidak ada.
+    try {
+      await minioClient.statObject(record.bucket, record.object_key)
+    } catch {
+      throw new BusinessError('File tidak ditemukan.', StatusCode.NotFound)
     }
 
     const url = await minioClient.presignedGetObject(
@@ -244,6 +251,37 @@ export class FileUploadService {
     )
 
     return { url, record }
+  }
+
+  /**
+   * Hapus file (foto evidence & sejenisnya).
+   * - Hanya file `active` yang bisa dihapus; `pending_confirmation` → 409.
+   * - Soft-delete record (status → `inactive`) + hapus object MinIO (best-effort,
+   *   object yang sudah tidak ada tidak dianggap error).
+   * - Idempotent: file yang sudah non-active (inactive/deleted/superseded) → sukses tanpa error.
+   */
+  async remove(id: string, actor?: { company_id?: string; scope?: string }): Promise<void> {
+    const record = actor ? await this.getRecordForActor(id, actor) : await this.fileRepo.findOne({ where: { id } })
+
+    if (!record) throw new BusinessError('File tidak ditemukan.', StatusCode.NotFound)
+
+    // Idempotent — sudah non-active, anggap berhasil.
+    if (record.status !== 'active') {
+      if (record.status === 'pending_confirmation') {
+        throw new BusinessError('File belum dikonfirmasi.', StatusCode.Conflict)
+      }
+      return
+    }
+
+    // Hapus object dari MinIO (best-effort). Jika object sudah tidak ada, tetap lanjut soft-delete.
+    try {
+      await this.removeObject(record)
+    } catch (error) {
+      console.error(`[file-upload] Gagal hapus object ${record.object_key}:`, error)
+    }
+
+    record.status = 'inactive'
+    await this.fileRepo.save(record)
   }
 
   /** List file yang melekat pada entity (untuk integrasi module lain). */
@@ -334,6 +372,8 @@ export class FileUploadService {
    *   → object di MinIO dihapus (kalau ada), record ditandai `deleted`.
    * - record `superseded` (file lama yang sudah diganti, mis. logo company)
    *   → object di MinIO dihapus, record ditandai `deleted`.
+   * - record `inactive` (file yang dihapus user via DELETE /uploads/:id)
+   *   → object di MinIO dihapus, record ditandai `deleted`.
    */
   async cleanupExpiredPending(): Promise<number> {
     const cutoff = new Date(Date.now() - environment.storage.minio.pendingCleanupAfterHours * 3600_000)
@@ -373,7 +413,23 @@ export class FileUploadService {
       console.log(`[file-upload-cleanup] Membersihkan ${superseded.length} file superseded (logo diganti)`)
     }
 
-    return stale.length + superseded.length
+    // File inactive (dihapus user) — object sudah dihapus saat DELETE, record tinggal ditandai deleted.
+    const inactive = await this.fileRepo.find({ where: { status: 'inactive' } })
+    for (const record of inactive) {
+      try {
+        await this.removeObject(record)
+      } catch (error) {
+        console.error(`[file-upload-cleanup] Gagal hapus object inactive ${record.object_key}:`, error)
+      }
+      record.status = 'deleted'
+      await this.fileRepo.save(record)
+    }
+
+    if (inactive.length > 0) {
+      console.log(`[file-upload-cleanup] Membersihkan ${inactive.length} file inactive (dihapus user)`)
+    }
+
+    return stale.length + superseded.length + inactive.length
   }
 
   /** Hapus object dari MinIO (best-effort — 404 dianggap sukses). */

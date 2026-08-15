@@ -54,6 +54,23 @@ export const fileUploadController = new Elysia()
     })
   })
 
+  // DELETE /uploads/:id
+  // Hapus foto evidence & sejenisnya. Soft-delete (status → inactive) + hapus object MinIO.
+  // Scope 'holding' boleh hapus file company mana pun; selain itu harus company yang sama.
+  .delete('/:id', async ({ params, fileUploadService, ...ctx }) => {
+    const user = await guardAuth(ctx)
+
+    await fileUploadService.remove(params.id, {
+      company_id: user.company_id,
+      scope: user.scope,
+    })
+    return null
+  }, {
+    params: t.Object({
+      id: t.String({ format: 'uuid' })
+    })
+  })
+
   // GET /uploads/:id/url
   // Generate presigned GET URL (temporary) untuk display/download file.
   .get('/:id/url', async ({ params, fileUploadService, ...ctx }) => {
