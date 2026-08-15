@@ -138,5 +138,5 @@ ensureBucket().catch((error: any) =>
 
 const elapsed = performance.now() - t0;  
 // @ts-ignore      
-logTree(app, APP_PORT, APP_MODE, elapsed)
+// logTree(app, APP_PORT, APP_MODE, elapsed)
 
