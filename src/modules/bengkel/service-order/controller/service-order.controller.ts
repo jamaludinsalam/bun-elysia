@@ -129,7 +129,7 @@ export const serviceOrderController = new Elysia()
       qty: t.Optional(t.Number({ minimum: 1 })),
       unit_price: t.Optional(t.Number({ minimum: 0 })),
       standard_minutes: t.Optional(t.Number({ minimum: 0 })),
-      part_id: t.Optional(t.String({ format: 'uuid' })),
+      part_id: t.Optional(t.Nullable(t.String({ format: 'uuid' }))),
       notes: t.Optional(t.String())
     })
   })

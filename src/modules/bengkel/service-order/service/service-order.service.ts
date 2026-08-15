@@ -43,7 +43,7 @@ export interface CreateServiceOrderItemDto {
   qty?: number
   unit_price?: number
   standard_minutes?: number
-  part_id?: string
+  part_id?: string | any
   notes?: string
 }
 
@@ -219,7 +219,7 @@ export class ServiceOrderService {
       unit_price: dto.unit_price ?? 0,
       subtotal: qty * Number(dto.unit_price ?? 0),
       standard_minutes: dto.standard_minutes,
-      part_id: dto.part_id,
+      part_id: dto.part_id ,
       notes: dto.notes
     }
 
